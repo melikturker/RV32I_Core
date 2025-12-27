@@ -579,7 +579,7 @@ def cmd_test(args):
                     f.write(f"=== TEST FAILURE REPORT ===\n")
                     f.write(f"Test: {test_name}\n")
                     f.write(f"Category: {category}\n")
-                    f.write(f"Test File: {test_path}\n")
+                    f.write(f"Test File: {hex_path}\n")
                     f.write(f"Exit Code: {result.returncode}\n")
                     f.write(f"Timestamp: {timestamp}\n")
                     f.write(f"\n=== SIMULATION OUTPUT ===\n")

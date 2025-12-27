@@ -71,6 +71,7 @@ The core relies on a comprehensive Verilog implementation located in `src/`.
 | Directory | Description |
 |-----------|-------------|
 | `app/`    | RISC-V Assembly applications and demos (colors, audio, graphics). |
+| `lib/`    | **Assembly libraries** with macros, math functions, and utilities. See [lib/README.md](lib/README.md). |
 | `src/`    | Verilog source code for Core, Memory, and Peripherals. |
 | `sim/`    | C++ Simulation wrappers (Headless, GUI, Coverage). |
 | `tb/`     | Testbench files for Verilog simulation. |
@@ -82,6 +83,36 @@ The core relies on a comprehensive Verilog implementation located in `src/`.
 | `runner.py`| Unified CLI tool for build, run, test, and coverage. |
 
 *\*Auto-generated directories created during build/test runs.*
+
+## 📚 Assembly Libraries
+
+The `lib/` directory provides reusable assembly components to accelerate development:
+
+### Core Features
+- **Pseudo-Instructions**: Simplified syntax (`li`, `mv`, `not`, `neg`, `seqz`, `snez`)
+- **Macros**: Stack operations (`push`/`pop`), function calls
+- **Math Functions**: Software implementations of `__mul`, `__div`, `__mod`, `__power`
+
+### Quick Start Example
+```assembly
+.include "lib/core.s"
+.include "lib/math.s"
+
+main:
+    li sp, 0x2000       # Initialize stack
+    
+    # Calculate 12 * 5
+    li a0, 12
+    li a1, 5
+    push ra
+    call __mul
+    pop ra
+    # Result in a0 = 60
+    
+    ret
+```
+
+**See [lib/README.md](lib/README.md) for complete documentation and [lib/examples/](lib/examples/) for working examples.**
 
 ## 🚀 Quick Start (CLI)
 
@@ -203,6 +234,7 @@ See [app/README.md](app/README.md) for more details.
 
 ## 📚 Documentation
 
+*   **[Assembly Libraries](lib/README.md)** - Pseudo-instructions, macros, and math functions
 *   **[Architecture Guide](docs/ARCHITECTURE.md)** - Pipeline stages, hazard handling, memory system
 *   **[Metrics Reference](docs/METRICS.md)** - Explanation of all performance metrics
 *   **[Performance Benchmarks](tests/performance/README.md)** - Benchmark suite and regression testing

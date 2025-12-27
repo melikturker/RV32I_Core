@@ -6,6 +6,7 @@
 #include "VSoC_I_mem.h"
 #include "VSoC_D_mem.h"
 #include "VSoC_Video_Mem.h"
+#include "VSoC_RF.h"
 #include "verilated_vcd_c.h"
 #include "verilated_cov.h"
 
@@ -18,7 +19,7 @@
 
 // Constants
 // Simulation time limit (in time units, 1 cycle = 10 time units)
-const unsigned long long MAX_CYCLES = 500000;  // 50K cycles
+const unsigned long long MAX_CYCLES = 50000;  // 50K cycles
 vluint64_t main_time = 0;
 
 double sc_time_stamp() {
@@ -216,41 +217,50 @@ int main(int argc, char** argv) {
     }
 
     // === SIGNATURE-BASED TEST VALIDATION ===
-    // Check signature address (0x400) for expected value
-    // Note: D_mem is 512 words, so valid word addresses are 0-511
-    const uint32_t SIGNATURE_ADDR = 0x400;  // Word addr = 0x100 (256)
-    const uint32_t SIGNATURE_MAGIC = 0xFACECAFE;
+    // Check register x31 (rf[31]) for signature:
+    // 0xAA = Success
+    // 0xFF = Failure
     
-    bool signature_valid = true;  // Default: pass (for backward compatibility)
+    bool signature_valid = true;  
     bool signature_found = false;
     
     if (test_enabled) {
-        // Convert byte address to word address (0x400 / 4 = 0x100)
-        uint32_t word_addr = SIGNATURE_ADDR >> 2;
+        // x31 is at index 31 in regfile
+        uint32_t x31_val = top->rootp->SoC->core_inst->regFile->rf[31];
         
-        if (word_addr < 512) {  // Within D_mem bounds (0-511)
-            uint32_t signature_value = top->rootp->SoC->core_inst->D_mem->Memory[word_addr];
+        if (x31_val == 0xAA) {
+            signature_found = true;
+            signature_valid = true;
+            std::cout << "[TEST] ✅ Register Signature VALID (x31 = 0xAA)" << std::endl;
+        } else if (x31_val == 0xFF) {
+            signature_found = true;
+            signature_valid = false;
+            std::cout << "[TEST] ❌ Register Signature FAILED (x31 = 0xFF)" << std::endl;
+        } else {
+            // Fallback: Check memory address 0x400 (legacy)
+            const uint32_t SIGNATURE_ADDR = 0x400;
+            const uint32_t SIGNATURE_MAGIC = 0xFACECAFE;
+            uint32_t word_addr = SIGNATURE_ADDR >> 2;
             
-            // Only validate if signature location is non-zero (test wrote something)
-            if (signature_value != 0) {
-                signature_found = true;
-                
-                std::cout << "[DEBUG] Signature found at 0x" << std::hex << SIGNATURE_ADDR 
-                          << " = 0x" << std::setw(8) << std::setfill('0') << signature_value << std::endl;
-                
-                if (signature_value == SIGNATURE_MAGIC) {
-                    signature_valid = true;
-                    std::cout << "[TEST] ✅ Signature VALID" << std::endl;
-                } else {
-                    signature_valid = false;
-                    std::cout << "[TEST] ❌ Signature MISMATCH" << std::endl;
-                    std::cout << "       Expected: 0x" << std::hex << SIGNATURE_MAGIC << std::endl;
-                    std::cout << "       Got:      0x" << std::hex << signature_value << std::endl;
+            if (word_addr < 512) {
+                uint32_t signature_value = top->rootp->SoC->core_inst->D_mem->Memory[word_addr];
+                if (signature_value != 0) {
+                    signature_found = true;
+                    if (signature_value == SIGNATURE_MAGIC) {
+                        signature_valid = true;
+                        std::cout << "[TEST] ✅ Memory Signature VALID (0x400 = 0xFACECAFE)" << std::endl;
+                    } else {
+                        signature_valid = false;
+                        std::cout << "[TEST] ❌ Memory Signature MISMATCH (0x400)" << std::endl;
+                    }
                 }
-            } else {
-                // No signature written - legacy test, pass silently
-                std::cout << "[DEBUG] No signature found (legacy test)" << std::endl;
             }
+        }
+        
+        // STRICT MODE: If test_enabled is on, we MUST find a valid signature
+        if (!signature_found) {
+            std::cout << "[TEST] ❌ FAILED: No signature found (Simulation Timeout or Early Exit)" << std::endl;
+            signature_valid = false;
         }
     }
     
@@ -281,16 +291,22 @@ int main(int argc, char** argv) {
 
     top->final();
     
-    // Return appropriate exit code based on signature validation
-    if (test_enabled && signature_found && !signature_valid) {
-        std::cout << "Simulation FAILED (signature check)" << std::endl;
-        delete top;
-        return 1;
+    // === FINAL EXIT CODE LOGIC ===
+    // If test mode is enabled, we require signature_valid == true (which requires signature_found == true)
+    if (test_enabled) {
+        if (signature_valid && signature_found) {
+            std::cout << "[SIM] Final Result: ✅ PASSED" << std::endl;
+            delete top;
+            return 0;
+        } else {
+            std::cout << "[SIM] Final Result: ❌ FAILED (Signature mismatch or not found)" << std::endl;
+            delete top;
+            return 1;
+        }
     }
-    
-    std::cout << "Simulation PASSED" << std::endl;
-    delete top;
-    // shm destructor closes shared memory automatically
 
+    // Default for non-test runs (e.g. demos)
+    std::cout << "Simulation finished" << std::endl;
+    delete top;
     return 0;
 }

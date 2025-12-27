@@ -25,13 +25,24 @@ def parse_reg(r):
     }
     return abi_map.get(r, 0)
 
-def parse_imm(s):
+def parse_imm(s, labels=None):
     s = s.strip()
+    
+    # Context for eval - mapping label names to their addresses
+    context = {}
+    if labels:
+        context.update(labels)
+        
     # Handle %hi(...)
     hi_match = re.match(r'%hi\((.*)\)', s)
     if hi_match:
+        expr = hi_match.group(1)
         try:
-            val = int(eval(hi_match.group(1)))
+            # If expr is a label name directly, use it from labels dict
+            if labels and expr in labels:
+                val = labels[expr]
+            else:
+                val = int(eval(expr, {"__builtins__": None}, context))
             return (val >> 12) & 0xFFFFF
         except Exception as e:
             print(f"Error evaluating %hi: {s} -> {e}")
@@ -40,10 +51,12 @@ def parse_imm(s):
     # Handle %lo(...)
     lo_match = re.match(r'%lo\((.*)\)', s)
     if lo_match:
+        expr = lo_match.group(1)
         try:
-            val = int(eval(lo_match.group(1)))
-            # Sign extend 12-bit
-            # But usually we just want the bits for the field
+            if labels and expr in labels:
+                val = labels[expr]
+            else:
+                val = int(eval(expr, {"__builtins__": None}, context))
             return val & 0xFFF
         except Exception as e:
             print(f"Error evaluating %lo: {s} -> {e}")
@@ -51,19 +64,221 @@ def parse_imm(s):
     
     # Handle normal expressions
     try:
-        # Hex strings need to be handled by eval? eval("0x10") works.
-        return int(eval(s))
+        if labels and s in labels:
+            return labels[s]
+        return int(eval(s, {"__builtins__": None}, context))
     except Exception as e:
-        print(f"Error evaluating immediate: {s} -> {e}")
-        return 0
+        # Fallback for simple numeric conversion if eval fails
+        try:
+            return int(s, 0)
+        except:
+            return 0
 
 def to_hex(val, bits):
     return val & ((1 << bits) - 1)
 
 def assemble(input_file, output_file):
-    lines = []
-    with open(input_file, 'r') as f:
-        lines = f.readlines()
+    # Helper function to recursively process includes
+    def read_file_with_includes(filename, base_dir=None):
+        """Recursively read file and process .include directives"""
+        import os
+        if base_dir is None:
+            base_dir = os.path.dirname(os.path.abspath(filename))
+        
+        result_lines = []
+        try:
+            with open(filename, 'r') as f:
+                for line in f:
+                    # Check for .include directive
+                    stripped = line.strip()
+                    if stripped.startswith('.include'):
+                        # Extract filename: .include "path/to/file.s"
+                        import re
+                        match = re.match(r'\.include\s+"([^"]+)"', stripped)
+                        if match:
+                            include_path = match.group(1)
+                            # Resolve relative to base_dir
+                            full_path = os.path.join(base_dir, include_path)
+                            # Recursively include
+                            result_lines.extend(read_file_with_includes(full_path, base_dir))
+                        else:
+                            print(f"Warning: Invalid .include syntax: {stripped}")
+                    else:
+                        result_lines.append(line)
+        except FileNotFoundError:
+            print(f"Error: Could not find included file: {filename}")
+            raise
+        return result_lines
+    
+    
+    # Helper function to process macros
+    def process_macros(lines):
+        """Process .macro/.endm directives and expand macro invocations"""
+        macros = {}  # {macro_name: (params, body_lines)}
+        result_lines = []
+        i = 0
+        
+        # First pass: collect macro definitions
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.strip()
+            
+            # Check for .macro directive
+            if stripped.startswith('.macro'):
+                # Parse: .macro NAME param1, param2, ...
+                parts = stripped.split(None, 1)  # Split on first whitespace
+                if len(parts) < 2:
+                    print(f"Warning: Invalid .macro syntax: {stripped}")
+                    i += 1
+                    continue
+                
+                # Parse macro name and parameters
+                # Format: .macro NAME param1 param2 ... or .macro NAME param1, param2, ...
+                rest = parts[1].strip()
+                # First split by whitespace to get name and params
+                rest_parts = rest.split()
+                if not rest_parts:
+                    print(f"Warning: Invalid .macro syntax: {stripped}")
+                    i += 1
+                    continue
+                    
+                macro_name = rest_parts[0]
+                # Remaining parts are parameters (can be comma-separated or space-separated)
+                if len(rest_parts) > 1:
+                    params_str = ' '.join(rest_parts[1:])
+                    # Split by comma if present, otherwise by whitespace
+                    if ',' in params_str:
+                        params = [p.strip() for p in params_str.split(',')]
+                    else:
+                        params = [p.strip() for p in params_str.split()]
+                else:
+                    params = []
+                
+                # Collect macro body until .endm
+                body_lines = []
+                i += 1
+                while i < len(lines):
+                    body_line = lines[i]
+                    if body_line.strip().startswith('.endm'):
+                        break
+                    body_lines.append(body_line)
+                    i += 1
+                
+                # Store macro definition
+                macros[macro_name] = (params, body_lines)
+                i += 1  # Skip .endm line
+                continue
+            
+            # Not a macro definition, keep the line
+            result_lines.append(line)
+            i += 1
+        
+        # Second pass: expand macro invocations
+        expanded_lines = []
+        for line in result_lines:
+            # Strip comments before processing (both // and #)
+            line_no_comment = line.split('//')[0].split('#')[0]
+            stripped = line_no_comment.strip()
+            words = stripped.split()
+            
+            # Check if this line is a macro invocation
+            if words and words[0] in macros:
+                macro_name = words[0]
+                params, body = macros[macro_name]
+                
+                # Parse arguments: macro_name arg1, arg2, ...
+                args = []
+                if len(words) > 1:
+                    # Join the rest and split by comma
+                    arg_str = ' '.join(words[1:])
+                    args = [a.strip() for a in arg_str.split(',')]
+                
+                # Expand macro body with parameter substitution
+                for body_line in body:
+                    expanded_line = body_line
+                    # Replace each parameter with its argument
+                    for param, arg in zip(params, args):
+                        # Use \param syntax for parameter substitution
+                        expanded_line = expanded_line.replace(f'\\{param}', arg)
+                    expanded_lines.append(expanded_line)
+            else:
+                # Not a macro invocation, keep as-is (preserve original line with comments)
+                expanded_lines.append(line)
+        
+        return expanded_lines
+    
+    # Helper for pseudo-op expansion (3-operand math)
+    def expand_pseudo_ops(lines):
+        result = []
+        for line in lines:
+            # Preserve original line if it's a comment or empty
+            comment_split = line.split('#', 1)
+            clean_part = comment_split[0].split('//', 1)[0]
+            stripped = clean_part.strip()
+            
+            if not stripped or stripped.startswith('.'):
+                result.append(line)
+                continue
+            
+            # Handle labels: "label: instr"
+            prefix = ""
+            if ':' in clean_part:
+                idx = line.find(':')
+                prefix = line[:idx+1] # Keep label including original whitespace/colon
+                instr = line[idx+1:].strip()
+                if not instr:
+                    result.append(prefix)
+                    continue
+                line = instr
+                stripped = instr
+            
+            parts = stripped.replace(',', ' ').split()
+            if not parts:
+                if prefix: result.append(prefix)
+                continue
+                
+            op = parts[0].lower()
+            
+            math_map = {'mul': '__mul', 'div': '__div', 'mod': '__mod', 'pow': '__power'}
+            math_imm_map = {'muli': '__mul', 'divi': '__div', 'modi': '__mod', 'powi': '__power'}
+            
+            def is_reg(s):
+                s = s.lower().strip()
+                return s.startswith('x') or s in ['zero', 'ra', 'sp', 'gp', 'tp', 't0', 't1', 't2', 's0', 'fp', 's1', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 't3', 't4', 't5', 't6']
+
+            if op in math_map and len(parts) >= 4:
+                if prefix: result.append(prefix)
+                rd, rs1, rs2 = parts[1], parts[2], parts[3]
+                # Intelligently use mv for registers and li for literals
+                result.append(f"    {'mv' if is_reg(rs1) else 'li'} a0, {rs1}")
+                result.append(f"    {'mv' if is_reg(rs2) else 'li'} a1, {rs2}")
+                result.append(f"    jal ra, {math_map[op]}")
+                result.append(f"    mv {rd}, a0")
+            elif op in math_imm_map and len(parts) >= 4:
+                if prefix: result.append(prefix)
+                rd, rs1, imm = parts[1], parts[2], parts[3]
+                result.append(f"    {'mv' if is_reg(rs1) else 'li'} a0, {rs1}")
+                result.append(f"    li a1, {imm}")
+                result.append(f"    jal ra, {math_imm_map[op]}")
+                result.append(f"    mv {rd}, a0")
+            elif op == 'nop':
+                if prefix: result.append(prefix)
+                result.append("    addi x0, x0, 0")
+            else:
+                if prefix:
+                    result.append(prefix + " " + line)
+                else:
+                    result.append(line)
+        return result
+
+    # Read input file with includes processed
+    lines = read_file_with_includes(input_file)
+    
+    # Process macros
+    lines = process_macros(lines)
+    
+    # Expand pseudo-ops (like 3-operand math)
+    lines = expand_pseudo_ops(lines)
 
     labels = {}
     constants = {}
@@ -137,13 +352,84 @@ def assemble(input_file, output_file):
                     raise ValueError(f"Incomplete instruction: {op}")
             
             if op == 'li': 
-                pass 
+                # li rd, imm - Load immediate (pseudo)
+                # Smart expansion based on immediate value:
+                #   Small imm (-2048 to 2047): addi rd, x0, imm
+                #   Large imm: lui + addi
+                rd = parse_reg(parts[1])
+                imm = parse_imm(parts[2], labels)
                 
-            if op == 'addi': 
+                # Sign extend to 32-bit
+                if imm & 0x80000000:
+                    imm = imm | 0xFFFFFFFF00000000  # Sign extend for Python
+                imm = imm & 0xFFFFFFFF  # Keep 32-bit
+                
+                # Check if fits in 12-bit signed immediate
+                if -2048 <= imm <= 2047 or (imm >= 0xFFFFF800 and imm <= 0xFFFFFFFF):
+                    # Use single addi
+                    mach_code = (to_hex(imm, 12) << 20) | (0 << 15) | (0 << 12) | (rd << 7) | 0x13
+                    hex_output.append(f"{mach_code:08x}")
+                    continue  # Skip the normal append at end
+                else:
+                    # Need lui + addi
+                    # Upper 20 bits
+                    upper = (imm >> 12) & 0xFFFFF
+                    # Lower 12 bits
+                    lower = imm & 0xFFF
+                    
+                    # Adjust for sign extension (if lower[11] is set, increment upper)
+                    if lower & 0x800:
+                        upper = (upper + 1) & 0xFFFFF
+                    
+                    # lui rd, upper
+                    lui_code = (upper << 12) | (rd << 7) | 0x37
+                    hex_output.append(f"{lui_code:08x}")
+                    
+                    # addi rd, rd, lower
+                    addi_code = (to_hex(lower, 12) << 20) | (rd << 15) | (0 << 12) | (rd << 7) | 0x13
+                    hex_output.append(f"{addi_code:08x}")
+                    continue  # Skip the normal append at end
+                
+            if op == 'mv':
+                # mv rd, rs - Copy register (pseudo)
+                # Expands to: addi rd, rs, 0
+                rd = parse_reg(parts[1])
+                rs = parse_reg(parts[2])
+                mach_code = (0 << 20) | (rs << 15) | (0 << 12) | (rd << 7) | 0x13
+            
+            elif op == 'not':
+                # not rd, rs - Bitwise NOT (pseudo)
+                # Expands to: xori rd, rs, -1
+                rd = parse_reg(parts[1])
+                rs = parse_reg(parts[2])
+                mach_code = (0xFFF << 20) | (rs << 15) | (4 << 12) | (rd << 7) | 0x13
+            
+            elif op == 'neg':
+                # neg rd, rs - Two's complement negation (pseudo)
+                # Expands to: sub rd, x0, rs
+                rd = parse_reg(parts[1])
+                rs = parse_reg(parts[2])
+                mach_code = (0x20 << 25) | (rs << 20) | (0 << 15) | (0 << 12) | (rd << 7) | 0x33
+            
+            elif op == 'seqz':
+                # seqz rd, rs - Set if equal to zero (pseudo)
+                # Expands to: sltiu rd, rs, 1
+                rd = parse_reg(parts[1])
+                rs = parse_reg(parts[2])
+                mach_code = (1 << 20) | (rs << 15) | (3 << 12) | (rd << 7) | 0x13
+            
+            elif op == 'snez':
+                # snez rd, rs - Set if not equal to zero (pseudo)
+                # Expands to: sltu rd, x0, rs
+                rd = parse_reg(parts[1])
+                rs = parse_reg(parts[2])
+                mach_code = (0 << 25) | (rs << 20) | (0 << 15) | (3 << 12) | (rd << 7) | 0x33
+                
+            elif op == 'addi': 
                 # addi rd, rs1, imm
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                imm = parse_imm(parts[3])
+                imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (0 << 12) | (rd << 7) | 0x13
                 
             elif op == 'add':
@@ -162,7 +448,7 @@ def assemble(input_file, output_file):
                 match = re.match(r'(.+)\((.+)\)', offset_str)
 
                 if match:
-                    imm = parse_imm(match.group(1))
+                    imm = parse_imm(match.group(1), labels)
                     rs1 = parse_reg(match.group(2))
                     imm11_5 = (imm >> 5) & 0x7F
                     imm4_0 = imm & 0x1F
@@ -173,20 +459,20 @@ def assemble(input_file, output_file):
                 offset_str = parts[2]
                 match = re.match(r'(.+)\((.+)\)', offset_str)
                 if match:
-                    imm = parse_imm(match.group(1))
+                    imm = parse_imm(match.group(1), labels)
                     rs1 = parse_reg(match.group(2))
                     mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (2 << 12) | (rd << 7) | 0x03
 
             elif op == 'slli':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                shamt = parse_imm(parts[3])
+                shamt = parse_imm(parts[3], labels)
                 mach_code = (0 << 25) | (shamt << 20) | (rs1 << 15) | (1 << 12) | (rd << 7) | 0x13
             
             elif op == 'srli':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                shamt = parse_imm(parts[3])
+                shamt = parse_imm(parts[3], labels)
                 mach_code = (0 << 25) | (shamt << 20) | (rs1 << 15) | (5 << 12) | (rd << 7) | 0x13
             
             elif op == 'sub':
@@ -255,6 +541,20 @@ def assemble(input_file, output_file):
                     imm11 = (offset >> 11) & 1
                     mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (4 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
 
+            elif op == 'bgt':
+                # bgt rs1, rs2, label -> blt rs2, rs1, label
+                rs1 = parse_reg(parts[2]) # swap
+                rs2 = parse_reg(parts[1]) # swap
+                label = parts[3]
+                if label in labels:
+                    target = labels[label]
+                    offset = target - pc
+                    imm12 = (offset >> 12) & 1
+                    imm10_5 = (offset >> 5) & 0x3F
+                    imm4_1 = (offset >> 1) & 0xF
+                    imm11 = (offset >> 11) & 1
+                    mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (4 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
+
             elif op == 'bge':
                 rs1 = parse_reg(parts[1])
                 rs2 = parse_reg(parts[2])
@@ -268,6 +568,20 @@ def assemble(input_file, output_file):
                     imm11 = (offset >> 11) & 1
                     mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (5 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
             
+            elif op == 'ble':
+                # ble rs1, rs2, label -> bge rs2, rs1, label
+                rs1 = parse_reg(parts[2]) # swap
+                rs2 = parse_reg(parts[1]) # swap
+                label = parts[3]
+                if label in labels:
+                    target = labels[label]
+                    offset = target - pc
+                    imm12 = (offset >> 12) & 1
+                    imm10_5 = (offset >> 5) & 0x3F
+                    imm4_1 = (offset >> 1) & 0xF
+                    imm11 = (offset >> 11) & 1
+                    mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (5 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
+
             elif op == 'bltu':
                 rs1 = parse_reg(parts[1])
                 rs2 = parse_reg(parts[2])
@@ -281,9 +595,37 @@ def assemble(input_file, output_file):
                     imm11 = (offset >> 11) & 1
                     mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (6 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
             
+            elif op == 'bgtu':
+                # bgtu rs1, rs2, label -> bltu rs2, rs1, label
+                rs1 = parse_reg(parts[2]) # swap
+                rs2 = parse_reg(parts[1]) # swap
+                label = parts[3]
+                if label in labels:
+                    target = labels[label]
+                    offset = target - pc
+                    imm12 = (offset >> 12) & 1
+                    imm10_5 = (offset >> 5) & 0x3F
+                    imm4_1 = (offset >> 1) & 0xF
+                    imm11 = (offset >> 11) & 1
+                    mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (6 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
+
             elif op == 'bgeu':
                 rs1 = parse_reg(parts[1])
                 rs2 = parse_reg(parts[2])
+                label = parts[3]
+                if label in labels:
+                    target = labels[label]
+                    offset = target - pc
+                    imm12 = (offset >> 12) & 1
+                    imm10_5 = (offset >> 5) & 0x3F
+                    imm4_1 = (offset >> 1) & 0xF
+                    imm11 = (offset >> 11) & 1
+                    mach_code = (imm12 << 31) | (imm10_5 << 25) | (rs2 << 20) | (rs1 << 15) | (7 << 12) | (imm4_1 << 8) | (imm11 << 7) | 0x63
+
+            elif op == 'bleu':
+                # bleu rs1, rs2, label -> bgeu rs2, rs1, label
+                rs1 = parse_reg(parts[2]) # swap
+                rs2 = parse_reg(parts[1]) # swap
                 label = parts[3]
                 if label in labels:
                     target = labels[label]
@@ -329,13 +671,13 @@ def assemble(input_file, output_file):
             elif op == 'andi':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                imm = parse_imm(parts[3])
+                imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (7 << 12) | (rd << 7) | 0x13
 
             elif op == 'ori':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                imm = parse_imm(parts[3])
+                imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (6 << 12) | (rd << 7) | 0x13
 
             elif op == 'or':
@@ -346,7 +688,7 @@ def assemble(input_file, output_file):
             
             elif op == 'lui':
                 rd = parse_reg(parts[1])
-                imm_val = parse_imm(parts[2])
+                imm_val = parse_imm(parts[2], labels)
                 mach_code = (to_hex(imm_val, 20) << 12) | (rd << 7) | 0x37
 
             elif op == 'jalr':
@@ -356,7 +698,7 @@ def assemble(input_file, output_file):
                     # Format: jalr rd, offset(rs1)
                     match = re.match(r'(.+)\((.+)\)', parts[2])
                     if match:
-                        imm = parse_imm(match.group(1))
+                        imm = parse_imm(match.group(1), labels)
                         rs1 = parse_reg(match.group(2))
                     else:
                         # jalr rd, rs1 (implicit imm=0)
@@ -365,12 +707,12 @@ def assemble(input_file, output_file):
                 else:
                     # Format: jalr rd, rs1, imm
                     rs1 = parse_reg(parts[2])
-                    imm = parse_imm(parts[3])
+                    imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (0 << 12) | (rd << 7) | 0x67
 
             elif op == 'auipc':
                 rd = parse_reg(parts[1])
-                imm_val = parse_imm(parts[2])
+                imm_val = parse_imm(parts[2], labels)
                 mach_code = (to_hex(imm_val, 20) << 12) | (rd << 7) | 0x17
             
             elif op == 'fence':
@@ -385,13 +727,13 @@ def assemble(input_file, output_file):
 
             elif op == 'csrrw':
                 rd = parse_reg(parts[1])
-                csr = parse_imm(parts[2])
+                csr = parse_imm(parts[2], labels)
                 rs1 = parse_reg(parts[3])
                 mach_code = (csr << 20) | (rs1 << 15) | (1 << 12) | (rd << 7) | 0x73
 
             elif op == 'csrrs':
                 rd = parse_reg(parts[1])
-                csr = parse_imm(parts[2])
+                csr = parse_imm(parts[2], labels)
                 rs1 = parse_reg(parts[3])
                 mach_code = (csr << 20) | (rs1 << 15) | (2 << 12) | (rd << 7) | 0x73
             
@@ -437,25 +779,25 @@ def assemble(input_file, output_file):
             elif op == 'xori':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                imm = parse_imm(parts[3])
+                imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (4 << 12) | (rd << 7) | 0x13
             
             elif op == 'slti':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                imm = parse_imm(parts[3])
+                imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (2 << 12) | (rd << 7) | 0x13
 
             elif op == 'sltiu':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                imm = parse_imm(parts[3])
+                imm = parse_imm(parts[3], labels)
                 mach_code = (to_hex(imm, 12) << 20) | (rs1 << 15) | (3 << 12) | (rd << 7) | 0x13
             
             elif op == 'srai':
                 rd = parse_reg(parts[1])
                 rs1 = parse_reg(parts[2])
-                shamt = parse_imm(parts[3])
+                shamt = parse_imm(parts[3], labels)
                 mach_code = (0x20 << 25) | (shamt << 20) | (rs1 << 15) | (5 << 12) | (rd << 7) | 0x13
 
             # --- LOADS (I-Type) ---
@@ -463,7 +805,7 @@ def assemble(input_file, output_file):
                 rd = parse_reg(parts[1])
                 match = re.match(r'(.+)\((.+)\)', parts[2])
                 if match:
-                    imm = parse_imm(match.group(1))
+                    imm = parse_imm(match.group(1), labels)
                     rs1 = parse_reg(match.group(2))
                     # funct3 mapping
                     f3 = 0
@@ -478,7 +820,7 @@ def assemble(input_file, output_file):
                 rs2 = parse_reg(parts[1])
                 match = re.match(r'(.+)\((.+)\)', parts[2])
                 if match:
-                    imm = parse_imm(match.group(1))
+                    imm = parse_imm(match.group(1), labels)
                     rs1 = parse_reg(match.group(2))
                     f3 = 0
                     if op == 'sh': f3 = 1
@@ -489,7 +831,7 @@ def assemble(input_file, output_file):
 
             
             elif op == '.word':
-                val = parse_imm(parts[1])
+                val = parse_imm(parts[1], labels)
                 mach_code = val & 0xFFFFFFFF
             
             else:

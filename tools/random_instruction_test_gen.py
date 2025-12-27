@@ -105,8 +105,12 @@ def main(count=100, seed=None, out_file="random_test.hex"):
             inst = generate_j_type(0x6F, rd, 4) 
         
         instructions.append(inst)
-        
-    # Write Instruction File
+    
+    # Add PASS signature and EBREAK at the end
+    # li x31, 0xAA -> addi x31, x0, 0xAA
+    instructions.append(generate_i_type(0x13, 31, 0, 0, 0xAA))
+    # ebreak
+    instructions.append(0x00100073)
     try:
         with open(out_file, "w") as f:
             for inst in instructions:

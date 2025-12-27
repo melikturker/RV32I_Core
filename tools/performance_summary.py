@@ -72,9 +72,8 @@ def parse_perf_file(perf_file):
         bubble = metrics.get('bubbles', 0)
         stall = metrics.get('stalls', 0)
         flush = metrics.get('flushes', 0)
-        useful = total_cycles - bubble - stall - flush
         
-        metrics['pipeline_util'] = useful / total_cycles if total_cycles > 0 else 0
+        # No pipeline_util - IPC serves as primary efficiency metric
         metrics['bubble_rate'] = bubble / total_cycles if total_cycles > 0 else 0
         metrics['stall_rate'] = stall / total_cycles if total_cycles > 0 else 0
         metrics['flush_rate'] = flush / total_cycles if total_cycles > 0 else 0
@@ -109,7 +108,7 @@ def generate_summary_table(benchmark_results, use_color=True):
         group_output.append("=" * table_width)
         
         # Header
-        header = f"{'Benchmark':<18} | {'IPC':>7} | {'Cycles':>8} | {'Instr':>8} | {'Util':>7} | {'Stall':>7} | {'Branch':>8} | {'Jump':>7}"
+        header = f"{'Benchmark':<18} | {'IPC':>7} | {'Cycles':>8} | {'Instr':>8} | {'Bubble':>7} | {'Stall':>7} | {'Branch':>8} | {'Jump':>7}"
         group_output.append(header)
         group_output.append("-" * table_width)
         
@@ -131,7 +130,7 @@ def generate_summary_table(benchmark_results, use_color=True):
             ipc_str = format_ipc(metrics['ipc'])
             cycles_str = format_number(metrics['cycles'])
             instr_str = format_number(metrics['instructions'])
-            util_str = format_percentage(metrics['pipeline_util'])
+            bubble_str = format_percentage(metrics['bubble_rate'])
             stall_str = format_percentage(metrics['stall_rate'])
             branch_str = format_percentage(metrics['branch_rate'])
             jump_str = format_percentage(metrics['jump_rate'])
@@ -140,7 +139,7 @@ def generate_summary_table(benchmark_results, use_color=True):
             bench_display = f"{Colors.GREEN}{bench_name:<18}{Colors.RESET}"
             
             # Build row
-            row = f"{bench_display} | {ipc_str:>7} | {cycles_str:>8} | {instr_str:>8} | {util_str:>7} | {stall_str:>7} | {branch_str:>8} | {jump_str:>7}"
+            row = f"{bench_display} | {ipc_str:>7} | {cycles_str:>8} | {instr_str:>8} | {bubble_str:>7} | {stall_str:>7} | {branch_str:>8} | {jump_str:>7}"
             group_output.append(row)
         
         group_output.append("=" * table_width)
@@ -174,26 +173,23 @@ def save_report(content, save_path=None, verbose_content=None):
         save_path = f"logs/perf_summary_{timestamp}.txt"
     elif not save_path.startswith('/') and '/' not in save_path and not save_path.startswith('logs/'):
         # Just filename, prepend logs/
-        os.makedirs("logs", exist_ok=True)
-        save_path = f"logs/{save_path}"
-    elif '/' in save_path:
-        # Path with directory, create directory if needed
-        os.makedirs(os.path.dirname(save_path), exist_ok=True)
+        output_path = f"logs/perf_report_{timestamp}.txt"
     
-    # Write to file (use cleaned content without ANSI codes)
-    with open(save_path, 'w') as f:
+    # Ensure directory exists
+    os.makedirs(os.path.dirname(output_path) if os.path.dirname(output_path) else ".", exist_ok=True)
+    
+    with open(output_path, 'w') as f:
         f.write("=" * 110 + "\n")
         f.write(f"Performance Summary Report - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write("=" * 110 + "\n\n")
-        f.write(clean_content)
-        
-        if verbose_content:
+        f.write(clean_summary_text)
+        if clean_verbose_content:
             f.write("\n\n" + "=" * 110 + "\n")
             f.write("DETAILED REPORTS\n")
             f.write("=" * 110 + "\n\n")
-            f.write(verbose_content)
+            f.write(clean_verbose_content)
     
-    return save_path
+    return output_path
 
 if __name__ == "__main__":
     # Test

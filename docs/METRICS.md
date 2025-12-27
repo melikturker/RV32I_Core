@@ -10,7 +10,7 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ### IPC (Instructions Per Cycle)
 
-**Definition:** Number of instructions retired per clock cycle.
+**Definition:** Number of instructions retired per clock cycle. **Primary efficiency metric.**
 
 **Formula:** `instructions / cycles`
 
@@ -19,7 +19,10 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 **Interpretation:**
 - Higher is better
 - Close to 1.0: Efficient pipeline with minimal stalls/flushes
-- Below 0.5: Significant performance issues
+- 0.6-0.8: Typical for loop-heavy code with branches
+- Below 0.5: Significant performance issues (many stalls/flushes)
+
+**Why IPC?** Direct measurement of instruction throughput without overlap issues. Industry standard metric.
 
 **Affected by:** Pipeline stalls, flushes, bubbles
 
@@ -38,20 +41,7 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ---
 
-### Pipeline Utilization
 
-**Definition:** Percentage of cycles spent doing useful work.
-
-**Formula:** `(cycles - stalls - flushes) / cycles × 100%`
-
-**Interpretation:**
-- Higher is better
-- 100%: No wasted cycles (rarely achievable)
-- Below 70%: Significant pipeline inefficiency
-
-**Note:** Complements stall rate and flush rate.
-
----
 
 ## Stall & Hazard Metrics
 
@@ -99,9 +89,24 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ### Bubble Rate
 
-**Definition:** Percentage of cycles with pipeline bubbles.
+**Definition:** Percentage of cycles where pipeline contains NOP (no valid instruction).
 
-**Note:** Implementation-dependent; may overlap with stalls/flushes.
+**Formula:** `bubbles / cycles × 100%`
+
+**Causes:**
+- Flushes (branch taken → pipeline cleared → NOPs inserted)
+- Stalls (load-use hazard → pipeline frozen → NOPs propagate)
+- Other pipeline control events
+
+**Interpretation:**
+- Lower is better
+- 0%: Extremely rare (perfect pipeline)
+- 10-20%: Typical for balanced code
+- Above 25%: High overhead from branches/stalls
+
+**Relationship:** `Bubbles ≈ Flush-caused + Stall-caused + Other`
+
+**Note:** Use IPC as primary efficiency metric. Bubble rate shows diagnostic detail.
 
 ---
 
@@ -255,14 +260,15 @@ Less common instructions: `lui`, `auipc`
 
 ---
 
-### Low Pipeline Utilization?
+### Low IPC?
 
-**Causes:** Combination of stalls and flushes
+**Causes:** Combination of stalls, flushes, and bubbles
 
 **Analysis:**
-- Check individual stall rate and flush rate
-- Identify dominant bottleneck
-- Apply targeted optimizations
+- Check bubble rate, stall rate, and flush rate
+- High bubble + high flush → branch-heavy code
+- High bubble + high stall → memory dependencies
+- Identify dominant bottleneck and apply targeted optimizations
 
 ---
 
@@ -277,8 +283,8 @@ python3 runner.py test --performance --check-regression
 
 **Tolerance Thresholds:**
 - IPC: ±2%
+- Bubble Rate: ±1 percentage point
 - Stall Rate: ±1 percentage point
-- Pipeline Utilization: ±2%
 - Cycles: ±5%
 - Instructions: ±1% (should be very stable)
 

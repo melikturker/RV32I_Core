@@ -45,8 +45,9 @@ _start:
     bne x12, x0, fail
     
 pass:
-    addi x1, x0, 0xZER0
+    addi x31, x0, 0xAA   # Signature: PASS
     ebreak
 
 fail:
+    addi x31, x0, 0xFF   # Signature: FAIL
     ebreak

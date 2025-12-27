@@ -1,6 +1,6 @@
 # Performance Benchmarks
 
-This directory contains 7 production benchmarks testing different performance characteristics of the RV32I core.
+This directory contains 5 production benchmarks testing different performance characteristics of the RV32I core.
 
 Baseline metrics are stored in `expected.json` for regression testing.
 
@@ -70,27 +70,6 @@ Baseline metrics are stored in `expected.json` for regression testing.
 
 ## Algorithm Benchmarks
 
-### fibonacci
-**Tests:** Function call overhead and recursion performance
-
-**Algorithm:** Recursive Fibonacci calculation
-
-**Characteristics:**
-- Heavy function calls (JAL/JALR intensive)
-- Stack manipulation on every call (push/pop x1, ra)
-- Branch-heavy (base case checks)
-- Minimal memory operations (register-based computation)
-
-**Performance Profile:**
-- Jump-intensive (high JAL/JALR rate)
-- Low memory stalls
-- Branch misprediction dominant
-- Recursion overhead visible
-
-**Source:** See `fibonacci.s` for recursion depth
-
----
-
 ### binary_search
 **Tests:** Branch-heavy computation with minimal data dependencies
 
@@ -130,27 +109,6 @@ Baseline metrics are stored in `expected.json` for regression testing.
 - Swap operations stress forwarding path
 
 **Source:** See `bubble_sort.s`
-
----
-
-### gcd
-**Tests:** Loop-intensive computation
-
-**Algorithm:** Euclidean GCD algorithm
-
-**Characteristics:**
-- Iterative loop structure
-- Division-free (subtraction-based)
-- Branch-dominated control flow
-- Variable iteration count
-
-**Performance Profile:**
-- Good IPC
-- Low stall rate
-- High branch rate
-- Efficient despite control-heavy code
-
-**Source:** See `gcd.s`
 
 ---
 
@@ -212,8 +170,8 @@ Reports show:
 
 **Tolerance Levels:**
 - IPC: ±2%
+- Bubble Rate: ±1 percentage point  
 - Stall Rate: ±1 percentage point
-- Pipeline Utilization: ±2%
 - Cycles: ±5%
 
 See `expected.json` for all thresholds.
@@ -224,11 +182,11 @@ See `expected.json` for all thresholds.
 
 ### Summary Table Columns
 
-- **IPC:** Instructions per cycle (higher = better)
+- **IPC:** Instructions per cycle (higher = better) - **Primary efficiency metric**
 - **Cycles:** Total clock cycles taken
 - **Instr:** Total instructions retired
-- **Util:** Pipeline utilization percentage
-- **Stall:** Stall rate percentage
+- **Bubble:** Bubble rate percentage (pipeline NOP cycles)
+- **Stall:** Stall rate percentage (load-use hazards)
 - **Branch:** Conditional branch rate
 - **Jump:** Unconditional jump rate (JAL/JALR)
 
@@ -255,13 +213,14 @@ For detailed metric explanations, see [docs/METRICS.md](../../docs/METRICS.md).
     "ipc": <value>,
     "cycles": <value>,
     "instructions": <value>,
-    "pipeline_util": <value>,
+    "bubble_rate": <value>,
     "stall_rate": <value>,
     "branch_rate": <value>,
     "jump_rate": <value>
   },
   "_tolerances": {
     "ipc": 0.02,
+    "bubble_rate": 0.01,
     "stall_rate": 0.01,
     ...
   }

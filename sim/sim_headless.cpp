@@ -19,7 +19,7 @@
 
 // Constants
 // Simulation time limit (in time units, 1 cycle = 10 time units)
-const unsigned long long MAX_CYCLES = 50000;  // 50K cycles
+const unsigned long long MAX_CYCLES = 5000000;  // 500K cycles
 vluint64_t main_time = 0;
 
 double sc_time_stamp() {
@@ -108,7 +108,8 @@ int main(int argc, char** argv) {
     // Check for performance monitoring flag
     bool test_enabled = false;
     for (int i = 1; i < argc; i++) {
-        if (std::string(argv[i]) == "+TEST_ENABLE") {
+        std::string arg = argv[i];
+        if (arg.find("+TEST_ENABLE") == 0) {
             test_enabled = true;
             break;
         }

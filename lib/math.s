@@ -2,42 +2,111 @@
 # Implements multiplication, division, modulo, and exponentiation
 
 # =============================================================================
-# Multiplication: __mul
+# =============================================================================
+# Multiplication Entry Point: __mul
+# =============================================================================
+# Defaults to __mul_fast
+__mul:
+    j __mul_fast
+
+# =============================================================================
+# Optimized Multiplication: __mul_fast
 # =============================================================================
 # Args: a0 = multiplicand, a1 = multiplier
-# Returns: a0 = product (a0 * a1)
-# Clobbers: t0, t1, t2
-# Algorithm: Shift-and-add (iterative)
-
-__mul:
-    # Save return address and callee-saved registers
+# Returns: a0 = product
+# Algorithm: Shift-and-add with early exit
+__mul_fast:
     addi sp, sp, -4
     sw ra, 0(sp)
-    
-    # Initialize result
-    mv t0, a0        # t0 = multiplicand
-    mv t1, a1        # t1 = multiplier
-    li a0, 0         # a0 = result (accumulator)
-    
-__mul_loop:
-    # Check if multiplier is zero
-    beq t1, zero, __mul_done
-    
-    # Check if LSB of multiplier is set
+    mv t0, a0
+    mv t1, a1
+    li a0, 0
+__mul_fast_loop:
+    beq t1, zero, __mul_fast_done
     andi t2, t1, 1
-    beq t2, zero, __mul_skip_add
-    
-    # Add multiplicand to result
+    beq t2, zero, __mul_fast_skip
     add a0, a0, t0
-    
-__mul_skip_add:
-    # Shift multiplicand left, multiplier right
+__mul_fast_skip:
     slli t0, t0, 1
     srli t1, t1, 1
-    j __mul_loop
+    j __mul_fast_loop
+__mul_fast_done:
+    lw ra, 0(sp)
+    addi sp, sp, 4
+    ret
+
+# =============================================================================
+# Signed Multiplication: __mul_booth
+# =============================================================================
+# Args: a0 = multiplicand (M), a1 = multiplier (Q)
+# Returns: a0 = product (lower 32 bits)
+# Algorithm: Booth's Algorithm (Standard)
+__mul_booth:
+    addi sp, sp, -8
+    sw ra, 4(sp)
+    sw s0, 0(sp)
     
-__mul_done:
-    # Restore and return
+    mv s0, a0        # s0 = M
+    mv t0, a1        # t0 = Q
+    li a0, 0         # a0 = AC (Accumulator)
+    li t1, 0         # t1 = Q_-1 (Previous bit)
+    li t2, 32        # t2 = Count
+    
+__booth_loop:
+    beq t2, zero, __booth_done
+    andi t3, t0, 1   # t3 = Q_0 (Current LSB)
+    
+    # Check Q_0 and Q_-1
+    # 0,0 or 1,1 -> No op
+    # 0,1 -> AC = AC + M
+    # 1,0 -> AC = AC - M
+    beq t3, t1, __booth_shift
+    beq t1, zero, __booth_sub  # Q0=1, Q-1=0
+    # Q0=0, Q-1=1
+    add a0, a0, s0
+    j __booth_shift
+__booth_sub:
+    sub a0, a0, s0
+    
+__booth_shift:
+    # Arithmetic right shift of {AC, Q, Q_-1}
+    andi t1, t0, 1   # New Q_-1 is current Q_0
+    andi t3, a0, 1   # LSB of AC
+    srai a0, a0, 1   # Shift AC right (arithmetic)
+    srli t0, t0, 1   # Shift Q right (logical)
+    slli t3, t3, 31  # Move AC LSB to Q MSB
+    or t0, t0, t3    # Combine
+    
+    addi t2, t2, -1
+    j __booth_loop
+    
+__booth_done:
+    mv a0, t0        # Lower 32 bits of result are in Q
+    lw ra, 4(sp)
+    lw s0, 0(sp)
+    addi sp, sp, 8
+    ret
+
+# Naive version for benchmarking
+# Traditional shift-and-add (always 32 iterations)
+__mul_naive:
+    addi sp, sp, -4
+    sw ra, 0(sp)
+    mv t0, a0
+    mv t1, a1
+    li a0, 0
+    li t2, 32
+__mul_leg_loop:
+    beq t2, zero, __mul_leg_done
+    andi t3, t1, 1
+    beq t3, zero, __mul_leg_skip
+    add a0, a0, t0
+__mul_leg_skip:
+    slli t0, t0, 1
+    srli t1, t1, 1
+    addi t2, t2, -1
+    j __mul_leg_loop
+__mul_leg_done:
     lw ra, 0(sp)
     addi sp, sp, 4
     ret
@@ -47,58 +116,37 @@ __mul_done:
 # =============================================================================
 # Args: a0 = dividend, a1 = divisor
 # Returns: a0 = quotient (a0 / a1)
-# Clobbers: t0, t1, t2, t3, t4
 # Algorithm: Restoring division (32-bit)
-# Note: Division by zero returns 0
-
 __div:
-    # Save return address
     addi sp, sp, -4
     sw ra, 0(sp)
-    
-    # Check for division by zero
     bne a1, zero, __div_start
     li a0, 0
     j __div_done
-    
 __div_start:
-    # Initialize
-    mv t0, a0        # t0 = dividend
-    mv t1, a1        # t1 = divisor
-    li a0, 0         # a0 = quotient
-    li t2, 0         # t2 = remainder
-    li t3, 32        # t3 = bit counter
-    
+    mv t0, a0
+    mv t1, a1
+    li a0, 0
+    li t2, 0
+    li t3, 32
 __div_loop:
-    # Check if done
     beq t3, zero, __div_done
-    
-    # Shift remainder left, bring in next bit of dividend
     slli t2, t2, 1
-    srli t4, t0, 31  # Get MSB of dividend
+    srli t4, t0, 31
     or t2, t2, t4
-    slli t0, t0, 1   # Shift dividend left
-    
-    # Try subtraction
+    slli t0, t0, 1
     sub t4, t2, t1
-    blt t4, zero, __div_skip_subtract
-    
-    # Subtraction successful
+    blt t4, zero, __div_skip
     mv t2, t4
     slli a0, a0, 1
-    ori a0, a0, 1    # Set LSB of quotient
-    j __div_continue
-    
-__div_skip_subtract:
-    # Subtraction failed, just shift quotient
+    ori a0, a0, 1
+    j __div_cont
+__div_skip:
     slli a0, a0, 1
-    
-__div_continue:
+__div_cont:
     addi t3, t3, -1
     j __div_loop
-    
 __div_done:
-    # Restore and return
     lw ra, 0(sp)
     addi sp, sp, 4
     ret
@@ -107,55 +155,42 @@ __div_done:
 # Modulo: __mod
 # =============================================================================
 # Args: a0 = dividend, a1 = modulus
-# Returns: a0 = remainder (a0 % a1)
-# Clobbers: t0, t1, t2, t3, t4, t5
-# Algorithm: Division-based (dividend - (quotient * divisor))
-# Note: Modulo by zero returns the dividend
-
+# Returns: a0 = remainder
 __mod:
-    # Save arguments and return address
     addi sp, sp, -12
     sw ra, 8(sp)
-    sw a0, 4(sp)     # Save original dividend
-    sw a1, 0(sp)     # Save divisor
-    
-    # Check for modulo by zero
+    sw a0, 4(sp)
+    sw a1, 0(sp)
     bne a1, zero, __mod_compute
-    lw a0, 4(sp)     # Return original dividend
+    lw a0, 4(sp)
     j __mod_done
-    
 __mod_compute:
-    # Call division to get quotient
-    # a0, a1 already set
-    jal ra, __div    # a0 = quotient
-    
-    # Multiply quotient by divisor
-    lw a1, 0(sp)     # a1 = divisor
-    mv t0, a0        # t0 = quotient
+    jal ra, __div
+    lw a1, 0(sp)
+    mv t0, a0
     mv a0, t0
-    jal ra, __mul    # a0 = quotient * divisor
-    
-    # Subtract from original dividend
-    lw t1, 4(sp)     # t1 = original dividend
-    sub a0, t1, a0   # a0 = dividend - (quotient * divisor)
-    
+    jal ra, __mul
+    lw t1, 4(sp)
+    sub a0, t1, a0
 __mod_done:
-    # Restore and return
     lw ra, 8(sp)
     addi sp, sp, 12
     ret
 
 # =============================================================================
-# Exponentiation: __power
+# Exponentiation Entry Point: __power
 # =============================================================================
-# Args: a0 = base, a1 = exponent
-# Returns: a0 = result (a0 ^ a1)
-# Clobbers: t0, t1, t2
-# Algorithm: Repeated multiplication
-# Note: 0^0 returns 1, negative exponents not supported
-
+# Defaults to __pow_fast
 __power:
-    # Save return address and callee-saved registers
+    j __pow_fast
+
+# =============================================================================
+# Optimized Exponentiation: __pow_fast
+# =============================================================================
+# Args: a0 = base (x), a1 = exponent (n)
+# Returns: a0 = result (x^n)
+# Algorithm: Binary Exponentiation (Exponentiation by Squaring) - O(log n)
+__pow_fast:
     addi sp, sp, -16
     sw ra, 12(sp)
     sw s0, 8(sp)
@@ -163,28 +198,59 @@ __power:
     sw s2, 0(sp)
     
     mv s0, a0        # s0 = base
-    mv s1, a1        # s1 = exponent counter
-    li a0, 1         # a0 = result (initial)
+    mv s1, a1        # s1 = exponent
+    li s2, 1         # s2 = result
     
-    # Check for exponent = 0
-    bne s1, zero, __power_loop
-    # a0 is already 1
-    j __power_done
+__pow_fast_loop:
+    beq s1, zero, __pow_fast_done
     
-__power_loop:
-    # Check if done
-    beq s1, zero, __power_done
+    # If exponent is odd, result = result * base
+    andi t0, s1, 1
+    beq t0, zero, __pow_fast_square
     
-    # Multiply result (a0) by base (s0)
-    mv a1, s0        # a0 is already result
-    jal ra, __mul    # a0 = result * base
+    mv a0, s2
+    mv a1, s0
+    jal ra, __mul
+    mv s2, a0
     
-    # Decrement counter
+__pow_fast_square:
+    # base = base * base
+    mv a0, s0
+    mv a1, s0
+    jal ra, __mul
+    mv s0, a0
+    
+    # exponent = exponent / 2
+    srli s1, s1, 1
+    j __pow_fast_loop
+    
+__pow_fast_done:
+    mv a0, s2
+    lw ra, 12(sp)
+    lw s0, 8(sp)
+    lw s1, 4(sp)
+    lw s2, 0(sp)
+    addi sp, sp, 16
+    ret
+
+# Naive version for benchmarking
+__pow_naive:
+    addi sp, sp, -16
+    sw ra, 12(sp)
+    sw s0, 8(sp)
+    sw s1, 4(sp)
+    sw s2, 0(sp)
+    mv s0, a0
+    mv s1, a1
+    li a0, 1
+    bne s1, zero, __pow_naive_loop
+    j __pow_naive_done
+__pow_naive_loop:
+    mv a1, s0
+    jal ra, __mul_naive
     addi s1, s1, -1
-    j __power_loop
-    
-__power_done:
-    # Restore and return
+    bne s1, zero, __pow_naive_loop
+__pow_naive_done:
     lw ra, 12(sp)
     lw s0, 8(sp)
     lw s1, 4(sp)

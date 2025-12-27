@@ -428,6 +428,11 @@ def cmd_test(args):
             os.path.join(PROJECT_ROOT, "tests", "performance", "matrix_transpose.s"),
             os.path.join(PROJECT_ROOT, "tests", "performance", "binary_search.s"),
             os.path.join(PROJECT_ROOT, "tests", "performance", "bubble_sort.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "mul_naive.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "mul_fast.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "mul_booth.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "pow_naive.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "pow_fast.s"),
         ]
         
         assembler_script = os.path.join(TOOLS_DIR, "assembler.py")

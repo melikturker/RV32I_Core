@@ -34,7 +34,7 @@ def format_number(value, suffix=True):
     if not suffix or value < 1000:
         return str(int(value))
     elif value < 1_000_000:
-        return f"{value/1000:.0f}K"
+        return f"{value/1000:.2f}K"
     else:
         return f"{value/1_000_000:.2f}M"
 
@@ -95,6 +95,7 @@ def generate_summary_table(benchmark_results, use_color=True):
     # Group benchmarks
     memory_benchmarks = ['array_sum', 'memcpy', 'matrix_transpose']
     algorithm_benchmarks = ['fibonacci', 'binary_search', 'bubble_sort', 'gcd']
+    math_benchmarks = ['mul_naive', 'mul_fast', 'mul_booth', 'pow_naive', 'pow_fast']
     
     output = []
     
@@ -145,9 +146,10 @@ def generate_summary_table(benchmark_results, use_color=True):
         group_output.append("=" * table_width)
         return group_output
     
-    # Render both groups
+    # Render groups
     output.extend(render_group("MEMORY BENCHMARKS", memory_benchmarks))
     output.extend(render_group("ALGORITHM BENCHMARKS", algorithm_benchmarks))
+    output.extend(render_group("MATH LIBRARY BENCHMARKS", math_benchmarks))
     
     return "\n".join(output)
 

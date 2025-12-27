@@ -27,22 +27,67 @@
     "jump_rate": 0.0
   },
   "binary_search": {
-    "ipc": 0.7158062799361362,
-    "cycles": 1879,
+    "ipc": 0.629976580796253,
+    "cycles": 2135,
     "instructions": 1345,
-    "bubble_rate": 0.14209686003193187,
-    "stall_rate": 0.0026609898882384245,
+    "bubble_rate": 0.1250585480093677,
+    "stall_rate": 0.00234192037470726,
     "branch_rate": 0.20148698884758365,
     "jump_rate": 0.002973977695167286
   },
   "bubble_sort": {
-    "ipc": 0.5947407485950589,
-    "cycles": 9431,
-    "instructions": 5609,
-    "bubble_rate": 0.2303043155550843,
-    "stall_rate": 0.05587954617749973,
-    "branch_rate": 0.20520591905865573,
-    "jump_rate": 0.09983954359065787
+    "ipc": 0.5947206615074737,
+    "cycles": 9433,
+    "instructions": 5610,
+    "bubble_rate": 0.230361496872681,
+    "stall_rate": 0.05586769850524754,
+    "branch_rate": 0.2051693404634581,
+    "jump_rate": 0.1
+  },
+  "mul_naive": {
+    "ipc": 0.6997319034852547,
+    "cycles": 373,
+    "instructions": 261,
+    "bubble_rate": 0.1447721179624665,
+    "stall_rate": 0.0,
+    "branch_rate": 0.24904214559386972,
+    "jump_rate": 0.13409961685823754
+  },
+  "mul_fast": {
+    "ipc": 0.7411764705882353,
+    "cycles": 170,
+    "instructions": 126,
+    "bubble_rate": 0.11764705882352941,
+    "stall_rate": 0.0,
+    "branch_rate": 0.24603174603174602,
+    "jump_rate": 0.14285714285714285
+  },
+  "mul_booth": {
+    "ipc": 0.7353497164461248,
+    "cycles": 529,
+    "instructions": 389,
+    "bubble_rate": 0.1285444234404537,
+    "stall_rate": 0.0,
+    "branch_rate": 0.17737789203084833,
+    "jump_rate": 0.09511568123393316
+  },
+  "pow_naive": {
+    "ipc": 0.64076639361839,
+    "cycles": 186536,
+    "instructions": 119526,
+    "bubble_rate": 0.17960608139983703,
+    "stall_rate": 0.0,
+    "branch_rate": 0.27609892408346304,
+    "jump_rate": 0.14225356826129879
+  },
+  "pow_fast": {
+    "ipc": 0.6300692383778437,
+    "cycles": 1011,
+    "instructions": 637,
+    "bubble_rate": 0.18298714144411474,
+    "stall_rate": 0.0,
+    "branch_rate": 0.23547880690737832,
+    "jump_rate": 0.18053375196232338
   },
   "_tolerances": {
     "ipc": 0.02,

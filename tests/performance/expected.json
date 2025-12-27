@@ -89,6 +89,24 @@
     "branch_rate": 0.23547880690737832,
     "jump_rate": 0.18053375196232338
   },
+  "div_naive": {
+    "ipc": 0.7208835341365462,
+    "cycles": 996,
+    "instructions": 718,
+    "bubble_rate": 0.13755020080321284,
+    "stall_rate": 0.0,
+    "branch_rate": 0.18384401114206128,
+    "jump_rate": 0.11281337047353761
+  },
+  "div_fast": {
+    "ipc": 0.6629213483146067,
+    "cycles": 89,
+    "instructions": 59,
+    "bubble_rate": 0.14606741573033707,
+    "stall_rate": 0.0,
+    "branch_rate": 0.1694915254237288,
+    "jump_rate": 0.1864406779661017
+  },
   "_tolerances": {
     "ipc": 0.02,
     "cycles": 0.05,

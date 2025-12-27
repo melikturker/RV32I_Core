@@ -295,7 +295,11 @@ def assemble(input_file, output_file):
 
             if op in ['mul', 'div', 'mod', 'pow'] and len(parts) >= 4:
                 rd, rs1, rs2 = parts[1], parts[2], parts[3]
-                target = f"__mul{suffix}" if op == 'mul' else (f"__pow{suffix}" if op == 'pow' else f"__{op}")
+                if op == 'mul': target = f"__mul{suffix}"
+                elif op == 'pow': target = f"__pow{suffix}"
+                elif op == 'div': target = f"__div{suffix}"
+                elif op == 'mod': target = f"__mod{suffix}"
+                
                 if prefix: result.append(prefix)
                 
                 # Expand a0 = rs1
@@ -315,7 +319,10 @@ def assemble(input_file, output_file):
                 
             elif op in ['muli', 'divi', 'modi', 'powi'] and len(parts) >= 4:
                 rd, rs1, imm = parts[1], parts[2], parts[3]
-                target = f"__mul{suffix}" if op == 'muli' else (f"__pow{suffix}" if op == 'powi' else f"__{op[:-1]}")
+                if op == 'muli': target = f"__mul{suffix}"
+                elif op == 'powi': target = f"__pow{suffix}"
+                elif op == 'divi': target = f"__div{suffix}"
+                elif op == 'modi': target = f"__mod{suffix}"
                 if prefix: result.append(prefix)
                 
                 # Expand a0 = rs1

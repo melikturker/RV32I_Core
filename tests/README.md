@@ -18,33 +18,33 @@ Tests that verify correctness of core functionality:
   - `isa_full_coverage.s` - Comprehensive test covering all 38 RV32I base instructions with signature verification
 
 - **Hazard Handling**:
-  - `hazard_raw_basic.s` - Read-After-Write hazards with ALU forwarding (EX->EX, MEM->EX, chains, dual-source)
-  - `hazard_load_use.s` - Load-use stalls with memory dependencies (basic, ALU, address calc, back-to-back loads)
-  - `hazard_branch.s` - Control hazards with branch/jump handling (taken/not-taken, loops, JAL/JALR, dependencies)
-  - `hazard_store_load.s` - Store-load forwarding and memory dependencies (same addr, different addr, overlapping)
+  - `hazard_raw_basic.s` - Read-After-Write hazards (ALU forwarding).
+  - `hazard_load_use.s` - Load-use stalls with memory dependencies.
+  - `hazard_branch.s` - Control hazards with branch/jump handling.
+  - `hazard_store_load.s` - Store-load forwarding and memory dependencies.
+  - `hazard_branch_stress.s` - Extended branch scenarios.
+  - `hazard_bypass_priority.s` - Forwarding path priorities.
+  - `hazard_double_load.s` - Back-to-back load dependencies.
+  - `hazard_jal_jalr_chain.s` - Jump instruction chains.
+  - `hazard_shift_chain.s` - Shift operation dependencies.
 
 - **Corner Cases**:
   - `corner_x0_register.s` - x0 hardwired-zero behavior (read, write-ignore, arithmetic, logical ops)
 
-**Total: 6 core functional tests** covering 100% ISA, pipeline hazards, and corner cases.
+- **Library Correctness**:
+  - `lib_math_mul.s`, `lib_math_div.s`, `lib_math_mod.s`, `lib_math_pow.s` - High-level math routine verification.
+  - `lib_stack_stress.s` - Stack macro and recursive call verification.
 
-**Additional stress tests**:
-  - `hazard_branch_stress.s` - Extended branch scenarios
-  - `hazard_bypass_priority.s` - Forwarding path priorities
-  - `hazard_double_load.s` - Back-to-back load dependencies
-  - `hazard_jal_jalr_chain.s` - Jump instruction chains
-  - `hazard_shift_chain.s` - Shift operation dependencies
+**Total: 18 functional tests** covering 100% ISA, pipeline hazards, corner cases, and math library logic.
 
 ### 2. **Performance Tests** (`performance/`)
 Tests focused on benchmarking and performance validation:
 
-- **Array Sum** - Memory access patterns and ALU efficiency
-- **Memcpy** - Memory copy efficiency
-- **Matrix Transpose** - Cache behavior and nested loops  
-- **Binary Search** - Branch-heavy computation
-- **Bubble Sort** - Nested loops and comparison-heavy workload
+- **Memory**: Array Sum, Memcpy, Matrix Transpose
+- **Algorithms**: Fibonacci, Binary Search, Bubble Sort, GCD
+- **Math Library**: Multiplication (Naive, Fast, Booth), Power (Naive, Fast), Division (Naive, Fast)
 
-**Total: 5 performance benchmarks** with automated baseline comparison and regression checking.
+**Total: 11 performance benchmarks** with automated baseline comparison and regression checking.
 
 See [tests/performance/README.md](performance/README.md) for details.
 
@@ -56,10 +56,10 @@ Use the `runner.py` CLI to execute tests:
 # Run all tests
 ./runner.py test
 
-# Run only functional correctness tests (fast, deterministic)
-./runner.py test --functionality
+# Run only functional correctness tests
+./runner.py test --functional
 
-# Run only performance benchmarks (currently empty)
+# Run only performance benchmarks
 ./runner.py test --performance
 
 # Customize random test size
@@ -83,15 +83,15 @@ When a test fails, detailed logs are automatically saved to `logs/` directory:
 
 ## Test Organization Strategy
 
-**Functionality Tests (10 tests):**
+**Functionality Tests (18 tests):**
 - Purpose: Verify correctness and robustness
-- Characteristics: Mix of deterministic and random, fast (~5 seconds total)
-- Coverage: 100% ISA coverage + critical pipeline scenarios + corner cases
+- Characteristics: Mix of deterministic and random, fast (~10 seconds total)
+- Coverage: 100% ISA coverage + critical pipeline scenarios + math routines
 
-**Performance Tests (0 tests):**
+**Performance Tests (11 tests):**
 - Purpose: Benchmarking and performance validation
-- Characteristics: Throughput, latency, cache hit rates
-- Coverage: Performance metrics (future work)
+- Characteristics: Cycle accurate throughput analysis
+- Coverage: Memory patterns, complex algorithms, and math optimizations
 
 ## Test Details
 

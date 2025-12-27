@@ -11,7 +11,11 @@ Most users should interact with these via `runner.py`, but they can be used stan
 ### assembler.py
 **Usage:** `python3 assembler.py input.s output.hex`
 - Converts RISC-V assembly (`.s`) to machine code (`.hex`).
-- Handles label resolution and pseudo-instructions.
+- **Multi-pass Architecture**: 
+  - **Pre-expansion**: Fully expands all pseudo-instructions (including math ops) before Pass 1 for accurate PC calculation.
+  - **Pass 1**: Accurate label resolution across code and data sections.
+  - **Pass 2**: Final binary generation.
+- **Features**: Handles all base RV32I instructions, data directives (`.word`, `.byte`, etc.), and `.math_mode`.
 - Generates hex format compatible with Verilog `$readmemh`.
 
 ### random_instruction_test_gen.py
@@ -28,8 +32,8 @@ Most users should interact with these via `runner.py`, but they can be used stan
 ### performance_summary.py
 **Usage:** (Internal, called by runner.py)
 - Parses `logs/perf_counters.txt`.
-- Generates the summary tables shown in `runner.py test --performance`.
-- Handles metrics calculation (IPC, stall rates, etc.).
+- Generates categorized summary tables (Memory, Algorithm, **Math Library**).
+- Handles metrics calculation (IPC, stall rates, etc.) with high-precision (K and .2fK) formatting.
 
 ### regression_checker.py
 **Usage:** (Internal)

@@ -12,7 +12,8 @@ Key highlights:
 *   **5-Stage Pipeline:** Classic Fetch, Decode, Execute, Memory, Writeback architecture.
 *   **Hazard Management:** Full checking for RAW hazards (Forwarding/Stalling) and Control hazards (Branch Prediction/Flushing).
 *   **Visual Simulation:** Includes a custom **SDL2-based GUI** for real-time visualization of the VRAM (320x240 32-bit Color).
-*   **Robust Verification:** Comprehensive suite of functional tests, random instruction labeling, and performance benchmarks.
+*   **Optmized Math Library:** High-performance software implementations for `mul`, `div`, and `pow` with up to 184x speedup.
+*   **Robust Verification:** Comprehensive suite of functional tests, random instruction labeling, and modular performance benchmarks with automated regression tracking.
 
 This project serves as a clean reference implementation for understanding processor microarchitecture and pipeline controls.
 
@@ -91,7 +92,7 @@ The `lib/` directory provides reusable assembly components to accelerate develop
 ### Core Features
 - **Pseudo-Instructions**: Simplified syntax (`li`, `mv`, `not`, `neg`, `seqz`, `snez`)
 - **Macros**: Stack operations (`push`/`pop`), function calls
-- **Math Functions**: Software implementations of `__mul`, `__div`, `__mod`, `__power`
+- **Math Functions**: Optimized software implementations of `__mul`, `__div`, `__mod`, `__pow` with multiple modes (naive, fast, booth). See [lib/README.md](lib/README.md) for performance details.
 
 ### Quick Start Example
 ```assembly

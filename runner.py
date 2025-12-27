@@ -380,7 +380,7 @@ def cmd_test(args):
     if run_functional:
         # 1. Random Corner Case Test
         func_dir = os.path.join(PROJECT_ROOT, "tests", "functional")
-        random_hex = os.path.join(func_dir, "random_corner_test.hex")
+        random_hex = os.path.join(BUILD_DIR, "random_corner_test.hex")
         gen_script = os.path.join(TOOLS_DIR, "random_instruction_test_gen.py")
         
         if os.path.exists(gen_script):
@@ -403,7 +403,7 @@ def cmd_test(args):
                     # Assemble to hex
                     asm_path = os.path.join(func_dir, f)
                     hex_name = f.replace(".s", ".hex")
-                    hex_path = os.path.join(func_dir, hex_name)
+                    hex_path = os.path.join(BUILD_DIR, hex_name)
                     
                     try:
                         subprocess.check_call(
@@ -414,10 +414,17 @@ def cmd_test(args):
                         log_error(f"Failed to assemble {f}")
                         continue
             
-            # Now collect all hex files
+            # Now collect all hex files from BUILD_DIR that originated from functional tests
             for f in sorted(os.listdir(func_dir)):
-                if f.endswith(".hex"):
-                    tests.append((f, os.path.join(func_dir, f), "functional"))
+                if f.endswith(".s"):
+                    hex_name = f.replace(".s", ".hex")
+                    hex_path = os.path.join(BUILD_DIR, hex_name)
+                    if os.path.exists(hex_path):
+                        tests.append((hex_name, hex_path, "functional"))
+            
+            # Add random test if it exists
+            if os.path.exists(random_hex):
+                tests.append(("random_corner_test.hex", random_hex, "functional"))
     
     # === PERFORMANCE TESTS ===
     if run_performance:
@@ -433,6 +440,8 @@ def cmd_test(args):
             os.path.join(PROJECT_ROOT, "tests", "performance", "mul_booth.s"),
             os.path.join(PROJECT_ROOT, "tests", "performance", "pow_naive.s"),
             os.path.join(PROJECT_ROOT, "tests", "performance", "pow_fast.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "div_naive.s"),
+            os.path.join(PROJECT_ROOT, "tests", "performance", "div_fast.s"),
         ]
         
         assembler_script = os.path.join(TOOLS_DIR, "assembler.py")

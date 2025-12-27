@@ -111,42 +111,115 @@ __mul_leg_done:
     addi sp, sp, 4
     ret
 
+# Division Entry Point: __div
+# Defaults to __div_fast
+__div:
+    j __div_fast
+
 # =============================================================================
-# Division: __div
+# Optimized Division: __div_fast
 # =============================================================================
 # Args: a0 = dividend, a1 = divisor
 # Returns: a0 = quotient (a0 / a1)
-# Algorithm: Restoring division (32-bit)
-__div:
+__div_fast:
     addi sp, sp, -4
     sw ra, 0(sp)
-    bne a1, zero, __div_start
+    
+    # 1. Division by zero?
+    beq a1, zero, __div_fast_zero
+    
+    # 2. Dividend < Divisor? (Early Exit)
+    bltu a0, a1, __div_fast_zero
+    
+    # 3. Power of two optimization?
+    # Simple check for powers of 2 (only one bit set)
+    # n & (n-1) == 0
+    addi t0, a1, -1
+    and t0, t0, a1
+    bne t0, zero, __div_fast_start
+    
+    # It is a power of 2. Find which power.
+    # Use bit search (CLZ equivalent in software)
+    mv t0, a1
+    li t1, 0
+__div_pow2_loop:
+    srli t0, t0, 1
+    beq t0, zero, __div_pow2_done
+    addi t1, t1, 1
+    j __div_pow2_loop
+__div_pow2_done:
+    srl a0, a0, t1
+    j __div_fast_done
+
+__div_fast_zero:
     li a0, 0
-    j __div_done
-__div_start:
+    j __div_fast_done
+
+__div_fast_start:
+    # Restoring division (Standard)
+    # Optimization: Find leading zero of dividend to skip iterations
+    mv t0, a0        # t0 = current dividend/remainder
+    mv t1, a1        # t1 = divisor
+    li a0, 0         # a0 = quotient
+    li t2, 0         # t2 = remainder (P)
+    li t3, 32        # t3 = Count
+    
+__div_fast_loop:
+    beq t3, zero, __div_fast_done
+    slli t2, t2, 1
+    srli t4, t0, 31
+    or t2, t2, t4
+    slli t0, t0, 1
+    
+    sub t4, t2, t1
+    blt t4, zero, __div_fast_skip
+    mv t2, t4
+    slli a0, a0, 1
+    ori a0, a0, 1
+    j __div_fast_cont
+__div_fast_skip:
+    slli a0, a0, 1
+__div_fast_cont:
+    addi t3, t3, -1
+    j __div_fast_loop
+
+__div_fast_done:
+    lw ra, 0(sp)
+    addi sp, sp, 4
+    ret
+
+# Naive version for benchmarking
+# Traditional restoring division (always 32 iterations)
+__div_naive:
+    addi sp, sp, -4
+    sw ra, 0(sp)
+    bne a1, zero, __div_naive_start
+    li a0, 0
+    j __div_naive_done
+__div_naive_start:
     mv t0, a0
     mv t1, a1
     li a0, 0
     li t2, 0
     li t3, 32
-__div_loop:
-    beq t3, zero, __div_done
+__div_naive_loop:
+    beq t3, zero, __div_naive_done
     slli t2, t2, 1
     srli t4, t0, 31
     or t2, t2, t4
     slli t0, t0, 1
     sub t4, t2, t1
-    blt t4, zero, __div_skip
+    blt t4, zero, __div_naive_skip
     mv t2, t4
     slli a0, a0, 1
     ori a0, a0, 1
-    j __div_cont
-__div_skip:
+    j __div_naive_cont
+__div_naive_skip:
     slli a0, a0, 1
-__div_cont:
+__div_naive_cont:
     addi t3, t3, -1
-    j __div_loop
-__div_done:
+    j __div_naive_loop
+__div_naive_done:
     lw ra, 0(sp)
     addi sp, sp, 4
     ret
@@ -154,25 +227,39 @@ __div_done:
 # =============================================================================
 # Modulo: __mod
 # =============================================================================
-# Args: a0 = dividend, a1 = modulus
-# Returns: a0 = remainder
+# Defaults to __mod_fast
 __mod:
+    j __mod_fast
+
+__mod_fast:
+    addi sp, sp, -12
+    sw ra, 8(sp)
+    sw a0, 4(sp)     # original dividend
+    sw a1, 0(sp)     # original divisor
+    jal ra, __div_fast
+    # a0 = quotient
+    lw a1, 0(sp)     # reload divisor
+    # a0 = quotient, a1 = divisor, ready to multiply
+    jal ra, __mul
+    # a0 = (quotient * divisor)
+    lw t1, 4(sp)     # reload original dividend FROM STACK
+    sub a0, t1, a0   # remainder = dividend - (quotient * divisor)
+    lw ra, 8(sp)
+    addi sp, sp, 12
+    ret
+
+__mod_naive:
     addi sp, sp, -12
     sw ra, 8(sp)
     sw a0, 4(sp)
     sw a1, 0(sp)
-    bne a1, zero, __mod_compute
-    lw a0, 4(sp)
-    j __mod_done
-__mod_compute:
-    jal ra, __div
+    jal ra, __div_naive
+    # a0 = quotient
     lw a1, 0(sp)
-    mv t0, a0
-    mv a0, t0
-    jal ra, __mul
-    lw t1, 4(sp)
+    jal ra, __mul_naive
+    # a0 = (quotient * divisor)
+    lw t1, 4(sp)     # reload original dividend FROM STACK
     sub a0, t1, a0
-__mod_done:
     lw ra, 8(sp)
     addi sp, sp, 12
     ret

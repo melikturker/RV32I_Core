@@ -1,6 +1,6 @@
 # Performance Benchmarks
-
-This directory contains 5 production benchmarks testing different performance characteristics of the RV32I core.
+ 
+This directory contains **12 production benchmarks** testing different performance characteristics of the RV32I core, categorized into Memory, Algorithms, and Math Library groups.
 
 Baseline metrics are stored in `expected.json` for regression testing.
 
@@ -109,6 +109,26 @@ Baseline metrics are stored in `expected.json` for regression testing.
 - Swap operations stress forwarding path
 
 **Source:** See `bubble_sort.s`
+
+---
+
+## Math Library Benchmarks
+
+### mul (naive, fast, booth)
+**Tests:** Multiplication algorithm efficiency
+- **naive**: Fixed 32-iteration shift-add (Baseline).
+- **fast**: Early-exit optimization (resolves in ~170 cycles for large numbers).
+- **booth**: Booth's algorithm for signed support.
+
+### pow (naive, fast)
+**Tests:** Exponentiation efficiency
+- **naive**: Linear $O(n)$ multiplication loop (Takes ~186K cycles for $2^{500}$).
+- **fast**: Binary Exponentiation $O(\log n)$ (Takes ~1K cycles for $2^{500}$). **184x Speedup.**
+
+### div (naive, fast)
+**Tests:** Division and Modulo efficiency
+- **naive**: Fixed 32-iteration restoring division.
+- **fast**: Early-exit and Power-of-2 shift optimizations. **11x Speedup.**
 
 ---
 
@@ -236,8 +256,8 @@ For detailed metric explanations, see [docs/METRICS.md](../../docs/METRICS.md).
 ### Adding a New Benchmark
 
 1. Create `.s` assembly file in `tests/performance/`
-2. Add to benchmark list in `runner.py` (line ~306)
-3. Add to appropriate group in `tools/performance_summary.py`
+2. Add to benchmark list in `runner.py` (see `RUN_PERFORMANCE` section)
+3. Add to appropriate group in `tools/performance_summary.py` (see `generate_summary` function)
 4. Document in this README (algorithm, characteristics, performance profile)
 5. Run `--save-baseline` to update `expected.json`
 

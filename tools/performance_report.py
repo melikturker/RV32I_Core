@@ -58,7 +58,7 @@ def calculate_metrics(raw):
     bubble_rate = (bubbles / cycles * 100) if cycles > 0 else 0
     stall_rate = (stalls / cycles * 100) if cycles > 0 else 0
     flush_rate = (flushes / cycles * 100) if cycles > 0 else 0
-    utilization = (useful_cycles / cycles * 100) if cycles > 0 else 0
+    # Note: No pipeline utilization - IPC is the primary efficiency metric
     
     # === Hazard & Forwarding ===
     forward_rate = (forwards / raw_hazards * 100) if raw_hazards > 0 else 100.0
@@ -99,7 +99,6 @@ def calculate_metrics(raw):
         'Bubble Rate': f"{bubble_rate:.1f}%",
         'Stall Rate': f"{stall_rate:.1f}%",
         'Flush Rate': f"{flush_rate:.1f}%",
-        'Pipeline Utilization': f"{utilization:.1f}%",
         'Forward Success Rate': f"{forward_rate:.1f}%",
         'Branch Rate': f"{branch_rate:.1f}%",
         'Jump Rate': f"{jump_rate:.1f}%",
@@ -158,7 +157,7 @@ def print_metrics_table(metrics, test_name="Performance Test"):
     # Rates
     print("\n🔹 PERFORMANCE RATES")
     print("-" * 70)
-    for key in ['Bubble Rate', 'Stall Rate', 'Flush Rate', 'Pipeline Utilization',
+    for key in ['Bubble Rate', 'Stall Rate', 'Flush Rate',
                 'Forward Success Rate', 'Branch Rate', 'Jump Rate']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")

@@ -454,9 +454,6 @@ def cmd_test(args):
 
     passed_count = 0
     failed_count = 0
-    validated_passed = 0
-    validated_failed = 0
-    no_validation_passed = 0
     perf_results = {}  # NEW: Collect performance results for summary table
     
     sim_bin = os.path.join(BUILD_DIR, "sim_headless")
@@ -504,7 +501,6 @@ def cmd_test(args):
                     if val_result.returncode == 0:
                         print(f"{test_name:<45} | \033[92m✅ PASS\033[0m")
                         passed_count += 1
-                        validated_passed += 1
                     else:
                         print(f"{test_name:<45} | \033[91m❌ FAIL (Validation)\033[0m")
                         # Show validation errors
@@ -512,7 +508,6 @@ def cmd_test(args):
                             if line.strip():
                                 print(f"     {line}")
                         failed_count += 1
-                        validated_failed += 1
                         
                         # Store FAIL for performance tests
                         if category == "performance":
@@ -526,12 +521,10 @@ def cmd_test(args):
                         # Exit code 0 = signature valid OR no signature (legacy test)
                         print(f"{test_name:<45} | \033[92m✅ PASS (Signature)\033[0m")
                         passed_count += 1
-                        validated_passed += 1
                     else:
                         # Exit code 1 = signature invalid
                         print(f"{test_name:<45} | \033[91m❌ FAIL (Signature)\033[0m")
                         failed_count += 1
-                        validated_failed += 1
                         
                         # Store FAIL for performance tests
                         if category == "performance":
@@ -636,20 +629,12 @@ def cmd_test(args):
             print(f"{test_name:<45} | \033[91m❌ ERR \033[0m")
             failed_count += 1
 
-
     print("-" * 65)
     
     # Print summary with validation breakdown
     total_tests = passed_count + failed_count
-    print(f"\n✅ Validated: {validated_passed} passed, {validated_failed} failed")
-    print(f"⚠️  No Validation: {no_validation_passed} passed")
-    print(f"📊 Total: {passed_count}/{total_tests} passed\n")
-    
-    if failed_count == 0:
-        log_success(f"All {total_tests} tests passed!")
-    else:
-        log_error(f"{failed_count} test(s) failed")
-    
+    print(f"Total: {passed_count}/{total_tests} passed\n")
+        
     # Generate performance summary table if performance tests were run
     if run_performance and passed_count > 0:
         print("\n")

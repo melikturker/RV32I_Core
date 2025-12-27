@@ -31,7 +31,7 @@ def save_baseline(perf_results, baseline_path="tests/performance/expected.json")
                 'ipc': metrics['ipc'],
                 'cycles': metrics['cycles'],
                 'instructions': metrics['instructions'],
-                'pipeline_util': metrics['pipeline_util'],
+                'bubble_rate': metrics['bubble_rate'],
                 'stall_rate': metrics['stall_rate'],
                 'branch_rate': metrics['branch_rate'],
                 'jump_rate': metrics['jump_rate']
@@ -42,7 +42,7 @@ def save_baseline(perf_results, baseline_path="tests/performance/expected.json")
         'ipc': 0.02,           # ±2%
         'cycles': 0.05,        # ±5%
         'instructions': 0.01,  # ±1% (should be very stable)
-        'pipeline_util': 0.02, # ±2%
+        'bubble_rate': 0.01,   # ±1 percentage point
         'stall_rate': 0.01,    # ±1 percentage point
         'branch_rate': 0.01,   # ±1%
         'jump_rate': 0.01      # ±1%
@@ -98,7 +98,7 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
         # Check key metrics
         checks = [
             ('IPC', 'ipc', True),               # Higher is better
-            ('Pipeline Util', 'pipeline_util', True),  # Higher is better
+            ('Bubble Rate', 'bubble_rate', False),     # Lower is better
             ('Stall Rate', 'stall_rate', False),       # Lower is better
             ('Cycles', 'cycles', False),               # Lower is better
         ]
@@ -134,7 +134,7 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
                 has_regression = True
             
             # Format values with consistent decimals
-            if metric_key in ['ipc', 'pipeline_util', 'stall_rate', 'branch_rate', 'jump_rate']:
+            if metric_key in ['ipc', 'bubble_rate', 'stall_rate', 'branch_rate', 'jump_rate']:
                 if metric_key == 'ipc':
                     exp_str = f"{exp_val:.3f}"
                     cur_str = f"{cur_val:.3f}"
@@ -181,7 +181,7 @@ if __name__ == "__main__":
     test_results = {
         'array_sum': ('PASS', {
             'ipc': 0.688, 'cycles': 262153, 'instructions': 180236,
-            'pipeline_util': 0.813, 'stall_rate': 0.062
+            'bubble_rate': 0.209, 'stall_rate': 0.062
         })
     }
     

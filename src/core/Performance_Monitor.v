@@ -96,6 +96,8 @@ module Performance_Monitor (
                 if (is_branch) branch_count <= branch_count + 1;
                 if (is_jump)   jump_count <= jump_count + 1;
                 if (is_system) system_count <= system_count + 1;
+            // Independent counting - each event counted separately
+            // IPC serves as the primary efficiency metric
             if (pipeline_stall && test_enable)
                 stall_count <= stall_count + 1;
             
@@ -125,14 +127,12 @@ module Performance_Monitor (
         reg [31:0] adjusted_cycles;
         begin
             if (test_enable) begin
-                // Adjust cycle count: subtract 10 for zero detection overhead
+                // No adjustment - report actual cycle count
                 /* verilator lint_off BLKSEQ */
-                adjusted_cycles = (cycle_count > 10) ? (cycle_count - 10) : cycle_count;
-                
                 f = $fopen("logs/perf_counters.txt", "w"); // Blocking OK for system tasks
                 /* verilator lint_on BLKSEQ */
                 if (f) begin
-                    $fwrite(f, "cycles=%0d\n", adjusted_cycles);
+                    $fwrite(f, "cycles=%0d\n", cycle_count);
                     $fwrite(f, "instructions=%0d\n", instruction_count);
                     $fwrite(f, "stalls=%0d\n", stall_count);
                     $fwrite(f, "bubbles=%0d\n", bubble_count);

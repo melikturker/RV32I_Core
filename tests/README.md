@@ -26,17 +26,27 @@ Tests that verify correctness of core functionality:
 - **Corner Cases**:
   - `corner_x0_register.s` - x0 hardwired-zero behavior (read, write-ignore, arithmetic, logical ops)
 
-- **Matrix Operations**:
-  - `matrix_row_sum.s` - Computes sum of each row in 16x16 matrix
-  - `matrix_col_sum.s` - Computes sum of each column in 16x16 matrix
-  - `matrix_add.s` - Element-wise addition of two 16x16 matrices
+**Total: 6 core functional tests** covering 100% ISA, pipeline hazards, and corner cases.
 
-**Total: 10 functional tests** covering 100% ISA, pipeline hazards, corner cases, and real workloads.
+**Additional stress tests**:
+  - `hazard_branch_stress.s` - Extended branch scenarios
+  - `hazard_bypass_priority.s` - Forwarding path priorities
+  - `hazard_double_load.s` - Back-to-back load dependencies
+  - `hazard_jal_jalr_chain.s` - Jump instruction chains
+  - `hazard_shift_chain.s` - Shift operation dependencies
 
 ### 2. **Performance Tests** (`performance/`)
-Tests focused on benchmarking and performance validation.
+Tests focused on benchmarking and performance validation:
 
-*(Currently empty - future: benchmark tests, throughput measurements, cache performance tests)*
+- **Array Sum** - Memory access patterns and ALU efficiency
+- **Memcpy** - Memory copy efficiency
+- **Matrix Transpose** - Cache behavior and nested loops  
+- **Binary Search** - Branch-heavy computation
+- **Bubble Sort** - Nested loops and comparison-heavy workload
+
+**Total: 5 performance benchmarks** with automated baseline comparison and regression checking.
+
+See [tests/performance/README.md](performance/README.md) for details.
 
 ## Running Tests
 
@@ -105,26 +115,6 @@ Each hazard test is designed to stress a specific pipeline scenario:
 - Backward branches (loops)
 - JAL/JALR unconditional jumps
 - Branches with register dependencies
-
-**Store-Load**: Tests memory dependencies
-- Store-load to same address
-- Store-load to different addresses
-- Multiple stores with subsequent loads
-- Address offset calculations
-
-### Matrix Operation Tests
-Each matrix test follows this pattern:
-1. Initialize 16x16 input matrix with predictable pattern
-2. Perform computation (row sum / column sum / addition)
-3. Store results in contiguous memory
-4. Verify correctness with known expected values
-
-**Memory Layout Example (matrix_row_sum)**:
-- `0x000-0x3FF`: Input matrix (256 words)
-- `0x400-0x43F`: Output row sums (16 words)
-
-Pattern: `M[i][j] = i + j`  
-Expected row 0 sum: `0+1+2+...+15 = 120`
 
 ## Adding New Tests
 

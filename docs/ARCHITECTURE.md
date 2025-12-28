@@ -18,88 +18,70 @@ The RV32I core utilizes a **classic 5-stage pipeline** microarchitecture (Fetch,
 ## Pipeline Stages
 
 ### 1. IF (Instruction Fetch)
-**Module:** `Fetch_Stage.v`
+**Logic:** Defined in `Core.v`, utilizes `PC.v`
 
 **Responsibilities:**
 - Program Counter (PC) update
 - Instruction Memory access
-- Next PC calculation (PC+4 or branch target)
+- Next PC calculation (PC+4 or branch/jump target)
 
-**Outputs:**
-- Current instruction
-- PC value (for branch/jump calculations)
+**Components:**
+- `PC.v`: Program Counter register
 
 ---
 
 ### 2. ID (Instruction Decode)
-**Module:** `Decode_Stage.v`
+**Logic:** Defined in `Core.v`, utilizes `Decoder.v`, `Control_Unit.v`, `RF.v`, `Imm_Unit.v`
 
 **Responsibilities:**
 - Control signal generation
 - Register File read (rs1, rs2)
 - Immediate value extraction and sign-extension
-- Operand forwarding detection
+- Hazard detection logic (Stall/Flush generation)
 
 **Key Components:**
-- Control Unit
-- Register File (32 x 32-bit registers)
-- Immediate Generator
-
-**Outputs:**
-- Decoded control signals
-- Register operands (rs1_data, rs2_data)
-- Immediate value
+- `Decoder.v`: Instruction field extraction
+- `Control_Unit.v`: Main opcode decoder
+- `RF.v`: Register File (32 x 32-bit registers)
+- `Imm_Unit.v`: Immediate generator
 
 ---
 
 ### 3. EX (Execute)
-**Module:** `Execute_Stage.v`
+**Logic:** Defined in `Core.v`, utilizes `ALU.v`, `Branch_Unit.v`
 
 **Responsibilities:**
 - ALU operations
 - Branch condition evaluation
 - Branch/jump target address calculation
-- Forwarding path selection
+- Forwarding multiplexer selection
 
 **Key Components:**
-- ALU (Arithmetic Logic Unit)
-- Branch Comparator
-- Forwarding Multiplexers
-
-**Outputs:**
-- ALU result
-- Branch taken/not taken signal
-- Target address (for branches/jumps)
+- `ALU.v`: Arithmetic Logic Unit
+- `Branch_Unit.v`: Control-flow evaluation logic
 
 ---
 
 ### 4. MEM (Memory Access)
-**Module:** `Memory_Stage.v`
+**Logic:** Defined in `Core.v`
 
 **Responsibilities:**
 - Data Memory access (loads/stores)
-- Memory-mapped I/O (VRAM writes at 0x8000)
-- Load data formatting (byte/half/word)
+- Memory-mapped I/O (VRAM writes at 0x8000 via SoC.v)
 
 **Key Components:**
-- Data Memory (Main_Memory.v)
-- Video Memory (VRAM) interface
-
-**Outputs:**
-- Load data (from memory)
-- Passthrough of ALU result (for non-memory ops)
+- `Main_Memory.v`: Instruction and Data memory
+- `Video_Mem.v`: Dedicated VRAM
 
 ---
 
 ### 5. WB (Writeback)
-**Module:** `Writeback_Stage.v`
+**Logic:** Defined in `Core.v`
 
 **Responsibilities:**
-- Result selection (ALU result vs Load data)
+- Result selection (ALU result vs Load data vs PC+4)
 - Register File write
-
-**Outputs:**
-- Final result written to destination register
+- Instruction retirement monitoring (PMU interaction)
 
 ---
 
@@ -123,14 +105,14 @@ Forwards data directly from EX/MEM or MEM/WB stages to EX stage inputs, bypassin
 **Coverage:** Resolves most RAW hazards without stalling.
 
 #### 2. Pipeline Stalls
-**Module:** `Stall_Unit.v`
+**Module:** `Hazard_Controller.v`
 
 Stalls the pipeline when forwarding cannot resolve the hazard (load-use case).
 
 **Load-Use Hazard:**
 - Load instruction in EX stage
-- Next instruction needs loaded data
-- Must stall for 1 cycle to wait for load completion
+- Next instruction in ID needs loaded data
+- `Hazard_Controller` stalls IF and ID for 1 cycle and flushes EX (injects NOP)
 
 ---
 
@@ -295,20 +277,25 @@ See [Performance Benchmarks](../tests/performance/README.md) for details.
 
 ## Implementation Files
 
-**Core Pipeline:**
-- `src/Fetch_Stage.v`
-- `src/Decode_Stage.v`
-- `src/Execute_Stage.v`
-- `src/Memory_Stage.v`
-- `src/Writeback_Stage.v`
+**Core 2 Top-Level:**
+- `src/SoC.v`: Top-level SoC with Video Memory
+- `src/core/Core.v`: Unified Pipeline Core
 
-**Hazard Management:**
-- `src/Forwarding_Unit.v`
-- `src/Stall_Unit.v`
+**Execution Modules (src/core/modules/):**
+- `src/core/modules/ALU.v`
+- `src/core/modules/Branch_Unit.v`
+- `src/core/modules/Control_Unit.v`
+- `src/core/modules/Decoder.v`
+- `src/core/modules/Imm_Unit.v`
+- `src/core/modules/PC.v`
+- `src/core/modules/RF.v`
 
-**Memory:**
+**Pipeline Utilities (src/core/utils/):**
+- `src/core/utils/Forwarding_Unit.v`
+- `src/core/utils/Hazard_Controller.v`
+- `src/core/utils/Perf_Unit.v`
+- `src/core/utils/Pipeline_Reg.v`
+
+**System & Memory:**
 - `src/memory/Main_Memory.v`
-- `src/memory/VRAM.v`
-
-**Top-Level:**
-- `src/RV32I_Core.v`
+- `src/memory/Video_Mem.v`

@@ -10,6 +10,8 @@ PWD = $(shell pwd)
 # --- Directories ---
 SRC_DIR = src
 CORE_DIR = src/core
+CORE_MODULES_DIR = src/core/modules
+CORE_UTILS_DIR = src/core/utils
 MEM_DIR = src/memory
 PERIPH_DIR = src/peripherals
 SIM_DIR = sim
@@ -19,6 +21,8 @@ OBJ_DIR = $(BUILD_DIR)/obj_dir
 # --- Files ---
 VERILOG_SRCS = $(SRC_DIR)/SoC.v \
                $(CORE_DIR)/*.v \
+               $(CORE_MODULES_DIR)/*.v \
+               $(CORE_UTILS_DIR)/*.v \
                $(MEM_DIR)/*.v \
                $(PERIPH_DIR)/*.v
 
@@ -30,8 +34,10 @@ ARGS ?=
 # Common Verilator Flags
 V_FLAGS = -cc --exe -j 4 -Wall -Wno-fatal -Wno-CASEINCOMPLETE -Wno-WIDTHTRUNC \
           -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-EOFNEWLINE -Wno-DECLFILENAME -Wno-WIDTHEXPAND \
-          -I$(SRC_DIR) -I$(CORE_DIR) -I$(MEM_DIR) -I$(PERIPH_DIR) \
-          -Mdir $(OBJ_DIR) --trace --trace-depth 99 --trace-structs --trace-max-array 32
+          -DSIMULATION \
+          -I$(SRC_DIR) -I$(CORE_DIR) -I$(CORE_MODULES_DIR) -I$(CORE_UTILS_DIR) -I$(MEM_DIR) -I$(PERIPH_DIR) \
+          -Mdir $(OBJ_DIR) --trace --trace-depth 99 --trace-structs --trace-max-array 32 \
+          --top-module SoC
 
 # Optimization Flags (O3 for speed in both modes)
 OPT_FLAGS = -O3

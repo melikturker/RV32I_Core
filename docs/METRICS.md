@@ -93,20 +93,14 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 **Formula:** `bubbles / cycles × 100%`
 
-**Causes:**
-- Flushes (branch taken → pipeline cleared → NOPs inserted)
-- Stalls (load-use hazard → pipeline frozen → NOPs propagate)
-- Other pipeline control events
+**Note:** In the current implementation, Bubble Rate is reported based on the hardware `bubbles` counter. If the counter remains zero, focus on **Stall Rate** and **Flush Rate** as the primary indicators of pipeline inefficiency.
 
 **Interpretation:**
 - Lower is better
-- 0%: Extremely rare (perfect pipeline)
-- 10-20%: Typical for balanced code
-- Above 25%: High overhead from branches/stalls
+- 0%: Ideal pipeline (or bubbles tracked via Stalls/Flushes separately)
+- Relationship: `Bubbles` represent any cycle where a valid instruction does not retire, excluding stalls.
 
-**Relationship:** `Bubbles ≈ Flush-caused + Stall-caused + Other`
-
-**Note:** Use IPC as primary efficiency metric. Bubble rate shows diagnostic detail.
+**Recommendation:** Use **IPC** as primary efficiency metric.
 
 ---
 

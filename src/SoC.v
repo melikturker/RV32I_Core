@@ -7,31 +7,37 @@ module SoC(
     output program_finished
 );
 
-    // Core Wires
-    wire [31:0] video_addr;
-    wire [31:0] video_data;
-    wire video_we;
+    // Generic Core Interface Signals
+    wire [31:0] core_video_addr;
+    wire [31:0] core_video_data;
+    wire core_video_we;
+    wire core_program_finished;
+    
+    // Connect output to top-level
+    assign program_finished = core_program_finished;
 
-    // Instantiate Core
+    // Core Instantiation (Modern Pipeline Core)
+    wire retired_wire;
     Core core_inst (
         .clk(clk),
         .rst(rst),
-        .test_enable(test_enable),
-        .program_finished(program_finished),
-        .video_addr(video_addr),
-        .video_data(video_data),
-        .video_we(video_we)
+        .test_enable(test_enable), 
+        .program_finished(core_program_finished),
+        .video_addr(core_video_addr),
+        .video_data(core_video_data),
+        .video_we(core_video_we),
+        .instruction_retired(retired_wire) 
     );
+
 
     // Instantiate Video Memory
     // The Core handles address filtering, so we connect directly to video ports.
-    // Video_Mem expects absolute address for its internal logic (if any), 
-    // or we might need to adjust it. Based on previous file, it takes 32-bit address.
     Video_Mem video_mem_inst (
         .clk(clk),
-        .we(video_we),
-        .address(video_addr),
-        .data_in(video_data)
+        .we(core_video_we),
+        .address(core_video_addr),
+        .data_in(core_video_data)
     );
+
 
 endmodule

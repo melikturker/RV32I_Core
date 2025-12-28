@@ -57,30 +57,33 @@ def parse_perf_file(perf_file):
                 if '=' in line:
                     key, value = line.split('=')
                     try:
-                        metrics[key.strip()] = int(value.strip())
+                        metrics[key.strip().upper()] = int(value.strip())
                     except ValueError:
                         pass
     except FileNotFoundError:
         return None
     
     # Calculate derived metrics
-    if 'cycles' in metrics and 'instructions' in metrics and metrics['instructions'] > 0:
-        metrics['ipc'] = metrics['instructions'] / metrics['cycles']
-        metrics['cpi'] = metrics['cycles'] / metrics['instructions']
+    if 'CYCLES' in metrics and 'INSTRUCTIONS' in metrics and metrics['INSTRUCTIONS'] > 0:
+        metrics['ipc'] = metrics['INSTRUCTIONS'] / metrics['CYCLES']
+        metrics['cpi'] = metrics['CYCLES'] / metrics['INSTRUCTIONS']
         
-        total_cycles = metrics['cycles']
-        bubble = metrics.get('bubbles', 0)
-        stall = metrics.get('stalls', 0)
-        flush = metrics.get('flushes', 0)
+        total_cycles = metrics['CYCLES']
+        bubble = metrics.get('BUBBLES', 0)
+        stall = metrics.get('STALLS', 0)
+        flush = metrics.get('FLUSHES', 0)
         
-        # No pipeline_util - IPC serves as primary efficiency metric
         metrics['bubble_rate'] = bubble / total_cycles if total_cycles > 0 else 0
         metrics['stall_rate'] = stall / total_cycles if total_cycles > 0 else 0
         metrics['flush_rate'] = flush / total_cycles if total_cycles > 0 else 0
         
-        # Note: perf_counters.txt uses 'branch' and 'jump' keys
-        metrics['branch_rate'] = metrics.get('branch', 0) / metrics['instructions'] if metrics['instructions'] > 0 else 0
-        metrics['jump_rate'] = metrics.get('jump', 0) / metrics['instructions'] if metrics['instructions'] > 0 else 0
+        # Note: perf_counters.txt uses 'BRANCH' and 'JUMP' keys
+        metrics['branch_rate'] = metrics.get('BRANCH', 0) / metrics['INSTRUCTIONS'] if metrics['INSTRUCTIONS'] > 0 else 0
+        metrics['jump_rate'] = metrics.get('JUMP', 0) / metrics['INSTRUCTIONS'] if metrics['INSTRUCTIONS'] > 0 else 0
+        
+        # Add original keys back in lowercase for backward compatibility if needed by other tools
+        metrics['cycles'] = metrics['CYCLES']
+        metrics['instructions'] = metrics['INSTRUCTIONS']
     
     return metrics
 

@@ -37,10 +37,11 @@ This project serves as a clean reference implementation for understanding proces
 
 ### Processor Core
 *   **Architecture**: RISC-V 32-bit Integer Base (RV32I).
-*   **Microarchitecture**: 5-Stage Pipeline (Fetch, Decode, Execute, Memory, Writeback).
-*   **Hazel Management**: 
-    *   **Forwarding Unit**: Resolves Data Hazards (RAW) to minimize stalls.
-    *   **Stall Unit**: Handles Load-Use hazards and Control hazards.
+*   **Microarchitecture**: Unified 5-Stage Pipeline (Fetch, Decode, Execute, Memory, Writeback).
+*   **Hazard Management**: 
+    *   **Forwarding Unit**: Resolves Data Hazards (RAW) via ALU-ALU and MEM-ALU paths.
+    *   **Hazard Controller**: Resolves Load-Use hazards (Stall) and Control hazards (Flush).
+*   **Performance Monitoring Unit (PMU)**: Hardware counters for IPC, CPI, and pipeline efficiency analysis.
 *   **Memory**: Harvard Architecture (Separate Instruction and Data memory spaces).
 
 ### System & Simulation
@@ -60,12 +61,12 @@ This project serves as a clean reference implementation for understanding proces
 
 The core relies on a comprehensive Verilog implementation located in `src/`.
 
-**Pipeline Stages:**
-1.  **IF (Instruction Fetch)**: PC update, Instruction Memory access.
-2.  **ID (Instruction Decode)**: Register File read, Control Unit decoding, Immediate generation.
-3.  **EX (Execute)**: ALU operations, Branch target calculation.
-4.  **MEM (Memory)**: Data Memory access (Load/Store), MMIO (Video) writes.
-5.  **WB (Writeback)**: Result write-back to Register File.
+**Pipeline Stages (Logical flow in Core.v):**
+1.  **IF (Fetch)**: PC update, Instruction Fetch.
+2.  **ID (Decode)**: Decode, RF Read, Forwarding Logic, Stall Generation.
+3.  **EX (Execute)**: ALU operations, Branch/Jump evaluation.
+4.  **MEM (Memory)**: Memory/VRAM Access.
+5.  **WB (Writeback)**: RF Write, Instruction Retirement.
 
 ## 📂 Directory Structure
 

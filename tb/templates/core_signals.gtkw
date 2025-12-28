@@ -1,19 +1,22 @@
 [*]
-[*] GTKWave - RV32I Core Pipeline Overview
+[*] GTKWave Analyzer v3.3.116 (w)1999-2023 BSI
+[*] Sun Dec 28 09:27:07 2025
 [*]
-[dumpfile] "(null)"
+[dumpfile] "/home/ismail_melik/Masaüstü/RV32I_Core/logs/waveforms/hazard_branch_20251228_122549.vcd"
+[dumpfile_mtime] "Sun Dec 28 09:25:49 2025"
+[dumpfile_size] 140032
+[savefile] "/home/ismail_melik/Masaüstü/RV32I_Core/tb/templates/core_signals.gtkw"
 [timestart] 0
-[size] 1800 1000
-[pos] -1 -1
-[zoom_dynamic] 1
-*-1.0 0 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[size] 1854 1001
+[pos] 2037 77
+*-6.700000 318 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
 [treeopen] TOP.
 [treeopen] TOP.SoC.
 [treeopen] TOP.SoC.core_inst.
 [sst_width] 300
-[signals_width] 280
+[signals_width] 395
 [sst_expanded] 1
-[sst_vpaned_height] 450
+[sst_vpaned_height] 387
 @200
 -Global Control
 @28
@@ -33,6 +36,7 @@ TOP.SoC.core_inst.PC_WB[31:0]
 TOP.SoC.core_inst.opcode_ID[6:0]
 TOP.SoC.core_inst.opcode_EX[6:0]
 TOP.SoC.core_inst.opcode_MEM[6:0]
+@23
 TOP.SoC.core_inst.opcode_WB[6:0]
 @200
 -Fetch (IF)
@@ -41,24 +45,11 @@ TOP.SoC.core_inst.instr[31:0]
 @200
 -Decode (ID)
 @22
-TOP.SoC.core_inst.rs1[4:0]
-TOP.SoC.core_inst.rs2[4:0]
 TOP.SoC.core_inst.rd_ID[4:0]
-TOP.SoC.core_inst.imm[31:0]
-@200
--Execute (EX)
-@22
-TOP.SoC.core_inst.ALU_in1[31:0]
-TOP.SoC.core_inst.ALU_in2[31:0]
-TOP.SoC.core_inst.ALU_out_EX[31:0]
-@28
-TOP.SoC.core_inst.Z
-TOP.SoC.core_inst.N
 @200
 -Memory (MEM)
 @22
 TOP.SoC.core_inst.ALU_out_MEM[31:0]
-TOP.SoC.core_inst.D_mem_in[31:0]
 TOP.SoC.core_inst.D_mem_out[31:0]
 @28
 TOP.SoC.core_inst.we_mem_MEM
@@ -66,16 +57,42 @@ TOP.SoC.core_inst.we_mem_MEM
 -Writeback (WB)
 @22
 TOP.SoC.core_inst.rd_WB[4:0]
-TOP.SoC.core_inst.RF_in[31:0]
 @28
 TOP.SoC.core_inst.we_reg_WB
 @200
--Hazard \u0026 Control
-@28
-TOP.SoC.core_inst.stall_FU
-TOP.SoC.core_inst.flush
-@22
-TOP.SoC.core_inst.FU_sel1[1:0]
-TOP.SoC.core_inst.FU_sel2[1:0]
+-Register File
+@24
+TOP.SoC.core_inst.regFile.rf[0][31:0]
+TOP.SoC.core_inst.regFile.rf[1][31:0]
+TOP.SoC.core_inst.regFile.rf[2][31:0]
+TOP.SoC.core_inst.regFile.rf[3][31:0]
+TOP.SoC.core_inst.regFile.rf[4][31:0]
+TOP.SoC.core_inst.regFile.rf[5][31:0]
+TOP.SoC.core_inst.regFile.rf[6][31:0]
+TOP.SoC.core_inst.regFile.rf[7][31:0]
+TOP.SoC.core_inst.regFile.rf[8][31:0]
+TOP.SoC.core_inst.regFile.rf[9][31:0]
+TOP.SoC.core_inst.regFile.rf[10][31:0]
+TOP.SoC.core_inst.regFile.rf[11][31:0]
+TOP.SoC.core_inst.regFile.rf[12][31:0]
+TOP.SoC.core_inst.regFile.rf[13][31:0]
+TOP.SoC.core_inst.regFile.rf[14][31:0]
+TOP.SoC.core_inst.regFile.rf[15][31:0]
+TOP.SoC.core_inst.regFile.rf[16][31:0]
+TOP.SoC.core_inst.regFile.rf[17][31:0]
+TOP.SoC.core_inst.regFile.rf[18][31:0]
+TOP.SoC.core_inst.regFile.rf[19][31:0]
+TOP.SoC.core_inst.regFile.rf[20][31:0]
+TOP.SoC.core_inst.regFile.rf[21][31:0]
+TOP.SoC.core_inst.regFile.rf[22][31:0]
+TOP.SoC.core_inst.regFile.rf[23][31:0]
+TOP.SoC.core_inst.regFile.rf[24][31:0]
+TOP.SoC.core_inst.regFile.rf[25][31:0]
+TOP.SoC.core_inst.regFile.rf[26][31:0]
+TOP.SoC.core_inst.regFile.rf[27][31:0]
+TOP.SoC.core_inst.regFile.rf[28][31:0]
+TOP.SoC.core_inst.regFile.rf[29][31:0]
+TOP.SoC.core_inst.regFile.rf[30][31:0]
+TOP.SoC.core_inst.regFile.rf[31][31:0]
 [pattern_trace] 1
 [pattern_trace] 0

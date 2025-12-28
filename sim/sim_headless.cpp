@@ -2,11 +2,21 @@
 #include "VSoC.h"
 #include "VSoC___024root.h"
 #include "VSoC_SoC.h"
-#include "VSoC_Core.h"
+// Explicitly include Core headers to resolve incomplete type for pointers
+#ifdef USE_CORE2
+    #include "VSoC_Core2.h"
+    #include "VSoC_I_mem.h" // Needed for Core2->I_mem access
+    #include "VSoC_D_mem.h" // Needed for Core2->D_mem access
+    #include "VSoC_RF_v2.h" // Needed for Core2->regFile access
+#else
+    #include "VSoC_Core.h"
+    #include "VSoC_I_mem.h"
+    #include "VSoC_D_mem.h"
+    #include "VSoC_RF.h"
+#endif
 #include "VSoC_I_mem.h"
 #include "VSoC_D_mem.h"
 #include "VSoC_Video_Mem.h"
-#include "VSoC_RF.h"
 #include "verilated_vcd_c.h"
 #include "verilated_cov.h"
 
@@ -19,7 +29,7 @@
 
 // Constants
 // Simulation time limit (in time units, 1 cycle = 10 time units)
-const unsigned long long MAX_CYCLES = 5000000;  // 500K cycles
+const unsigned long long MAX_CYCLES = 5000000;  // 500K cycles for safe testing
 vluint64_t main_time = 0;
 
 double sc_time_stamp() {
@@ -169,6 +179,11 @@ int main(int argc, char** argv) {
         if ((main_time % 5) == 0) top->clk = !top->clk; 
 
         top->eval();
+
+        if (top->program_finished) {
+            std::cout << "[SIM] EBREAK detected at Cycle " << main_time << std::endl;
+            finished = true;
+        }
 
 #if VM_TRACE
         if (trace_enabled) tfp->dump(main_time);

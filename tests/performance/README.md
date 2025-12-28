@@ -205,7 +205,7 @@ See `expected.json` for all thresholds.
 - **IPC:** Instructions per cycle (higher = better) - **Primary efficiency metric**
 - **Cycles:** Total clock cycles taken
 - **Instr:** Total instructions retired
-- **Bubble:** Bubble rate percentage (pipeline NOP cycles)
+- **Bubble:** Bubble rate percentage (usually 0.00% in current PMU version, focus on Stalls/Flushes)
 - **Stall:** Stall rate percentage (load-use hazards)
 - **Branch:** Conditional branch rate
 - **Jump:** Unconditional jump rate (JAL/JALR)

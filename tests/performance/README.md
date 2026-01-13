@@ -190,8 +190,8 @@ Reports show:
 
 **Tolerance Levels:**
 - IPC: ±2%
-- Bubble Rate: ±1 percentage point  
 - Stall Rate: ±1 percentage point
+- Flush Rate: ±1 percentage point
 - Cycles: ±5%
 
 See `expected.json` for all thresholds.
@@ -205,8 +205,8 @@ See `expected.json` for all thresholds.
 - **IPC:** Instructions per cycle (higher = better) - **Primary efficiency metric**
 - **Cycles:** Total clock cycles taken
 - **Instr:** Total instructions retired
-- **Bubble:** Bubble rate percentage (usually 0.00% in current PMU version, focus on Stalls/Flushes)
-- **Stall:** Stall rate percentage (load-use hazards)
+- **Stall:** Stall rate percentage (data hazards - load-use stalls)
+- **Flush:** Flush rate percentage (control hazards - branch/jump mispredictions)
 - **Branch:** Conditional branch rate
 - **Jump:** Unconditional jump rate (JAL/JALR)
 
@@ -233,15 +233,16 @@ For detailed metric explanations, see [docs/METRICS.md](../../docs/METRICS.md).
     "ipc": <value>,
     "cycles": <value>,
     "instructions": <value>,
-    "bubble_rate": <value>,
     "stall_rate": <value>,
+    "flush_rate": <value>,
     "branch_rate": <value>,
     "jump_rate": <value>
   },
   "_tolerances": {
     "ipc": 0.02,
-    "bubble_rate": 0.01,
     "stall_rate": 0.01,
+    "flush_rate": 0.01,
+    "cycles": 0.05,
     ...
   }
 }

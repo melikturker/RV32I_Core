@@ -34,10 +34,8 @@ def calculate_metrics(raw):
     cycles = raw.get('CYCLES', 0)
     instructions = raw.get('INSTRUCTIONS', 0)
     stalls = raw.get('STALLS', 0)
-    bubbles = raw.get('BUBBLES', 0)
     flushes = raw.get('FLUSHES', 0)
     forwards = raw.get('FORWARDS', 0)
-    raw_hazards = raw.get('RAW_HAZARDS', 0)
     cond_branches = raw.get('COND_BRANCHES', 0)
     uncond_branches = raw.get('UNCOND_BRANCHES', 0)
     
@@ -50,27 +48,17 @@ def calculate_metrics(raw):
     ipc = instructions / cycles
     
     # === Cycle Breakdown ===
-    # Note: Bubbles are overlapping with stalls/flushes in some cases
-    # Useful cycles = cycles spent doing real work
-    useful_cycles = cycles - (stalls + flushes)
+    # Useful cycles = instructions retired (actual useful work)
+    # Note: Cannot use cycles - (stalls + flushes) because they can overlap
+    useful_cycles = instructions
     
     # === Rates ===
-    bubble_rate = (bubbles / cycles * 100) if cycles > 0 else 0
     stall_rate = (stalls / cycles * 100) if cycles > 0 else 0
     flush_rate = (flushes / cycles * 100) if cycles > 0 else 0
-    # Note: No pipeline utilization - IPC is the primary efficiency metric
-    
-    # === Hazard & Forwarding ===
-    forward_rate = (forwards / raw_hazards * 100) if raw_hazards > 0 else 100.0
     
     # === Control-Flow ===
-    total_control_flow = cond_branches + uncond_branches
     branch_rate = (cond_branches / instructions * 100) if instructions > 0 else 0
     jump_rate = (uncond_branches / instructions * 100) if instructions > 0 else 0
-    
-    # Average control-flow penalty (in cycles)
-    # Each flush typically costs 2 cycles (2 instructions flushed from pipeline)
-    avg_cf_penalty = (flushes * 2) / total_control_flow if total_control_flow > 0 else 0
     
     return {
         # === Core Execution Metrics ===
@@ -80,7 +68,6 @@ def calculate_metrics(raw):
         'IPC (Instructions Per Cycle)': f"{ipc:.3f}",
         
         # === Cycle Breakdown ===
-        'Bubble Cycles': bubbles,
         'Stall Cycles': stalls,
         'Flush Cycles': flushes,
         'Useful Cycles': useful_cycles,
@@ -88,18 +75,13 @@ def calculate_metrics(raw):
         # === Control-Flow ===
         'Conditional Branches': cond_branches,
         'Unconditional Jumps (JAL/JALR)': uncond_branches,
-        'Flush Count': flushes,
-        'Avg Control-Flow Penalty': f"{avg_cf_penalty:.2f} cycles",
         
         # === Hazard & Forwarding ===
-        'RAW Hazards': raw_hazards,
         'Forwards Used': forwards,
         
         # === Rates ===
-        'Bubble Rate': f"{bubble_rate:.1f}%",
         'Stall Rate': f"{stall_rate:.1f}%",
         'Flush Rate': f"{flush_rate:.1f}%",
-        'Forward Success Rate': f"{forward_rate:.1f}%",
         'Branch Rate': f"{branch_rate:.1f}%",
         'Jump Rate': f"{jump_rate:.1f}%",
         
@@ -135,30 +117,28 @@ def print_metrics_table(metrics, test_name="Performance Test"):
     # Cycle Breakdown
     print("\n🔹 CYCLE BREAKDOWN")
     print("-" * 70)
-    for key in ['Bubble Cycles', 'Stall Cycles', 'Flush Cycles', 'Useful Cycles']:
+    for key in ['Stall Cycles', 'Flush Cycles', 'Useful Cycles']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Control-Flow
     print("\n🔹 CONTROL-FLOW CHARACTERISTICS")
     print("-" * 70)
-    for key in ['Conditional Branches', 'Unconditional Jumps (JAL/JALR)', 
-                'Flush Count', 'Avg Control-Flow Penalty']:
+    for key in ['Conditional Branches', 'Unconditional Jumps (JAL/JALR)']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Hazard & Forwarding
     print("\n🔹 HAZARD & FORWARDING")
     print("-" * 70)
-    for key in ['RAW Hazards', 'Forwards Used']:
+    for key in ['Forwards Used']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Rates
     print("\n🔹 PERFORMANCE RATES")
     print("-" * 70)
-    for key in ['Bubble Rate', 'Stall Rate', 'Flush Rate',
-                'Forward Success Rate', 'Branch Rate', 'Jump Rate']:
+    for key in ['Stall Rate', 'Flush Rate', 'Branch Rate', 'Jump Rate']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     

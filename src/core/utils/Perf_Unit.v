@@ -23,9 +23,7 @@ module Perf_Unit(
     output reg [63:0] instructions,
     output reg [63:0] stalls,
     output reg [63:0] flushes,
-    output reg [63:0] bubbles,
     output reg [63:0] forwards,
-    output reg [63:0] raw_hazards,
     output reg [63:0] cond_branches,
     output reg [63:0] uncond_branches,
     
@@ -45,9 +43,7 @@ module Perf_Unit(
             instructions <= 0;
             stalls <= 0;
             flushes <= 0;
-            bubbles <= 0;
             forwards <= 0;
-            raw_hazards <= 0;
             cond_branches <= 0;
             uncond_branches <= 0;
             mix_alu_r <= 0;
@@ -79,15 +75,13 @@ module Perf_Unit(
             if (stall) stalls <= stalls + 1;
             if (flush) flushes <= flushes + 1;
             
-            // Forwards
-            if (fwd_A || fwd_B) forwards <= forwards + 1;
+            // Forwards (count each operand forward individually)
+            if (fwd_A) forwards <= forwards + 1;
+            if (fwd_B) forwards <= forwards + 1;
             
             // Branches/Jumps (Events)
             if (branch_taken) cond_branches <= cond_branches + 1;
             if (jump_taken) uncond_branches <= uncond_branches + 1;
-            
-            // Simple hazard heuristic: stall implies raw hazard in this core
-            if (stall) raw_hazards <= raw_hazards + 1;
         end
     end
 
@@ -103,9 +97,7 @@ module Perf_Unit(
                 $fwrite(f, "INSTRUCTIONS=%0d\n", instructions);
                 $fwrite(f, "STALLS=%0d\n", stalls);
                 $fwrite(f, "FLUSHES=%0d\n", flushes);
-                $fwrite(f, "BUBBLES=%0d\n", bubbles);
                 $fwrite(f, "FORWARDS=%0d\n", forwards);
-                $fwrite(f, "RAW_HAZARDS=%0d\n", raw_hazards);
                 $fwrite(f, "COND_BRANCHES=%0d\n", cond_branches);
                 $fwrite(f, "UNCOND_BRANCHES=%0d\n", uncond_branches);
                 $fwrite(f, "ALU_R=%0d\n", mix_alu_r);

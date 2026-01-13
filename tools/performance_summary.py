@@ -69,11 +69,9 @@ def parse_perf_file(perf_file):
         metrics['cpi'] = metrics['CYCLES'] / metrics['INSTRUCTIONS']
         
         total_cycles = metrics['CYCLES']
-        bubble = metrics.get('BUBBLES', 0)
         stall = metrics.get('STALLS', 0)
         flush = metrics.get('FLUSHES', 0)
         
-        metrics['bubble_rate'] = bubble / total_cycles if total_cycles > 0 else 0
         metrics['stall_rate'] = stall / total_cycles if total_cycles > 0 else 0
         metrics['flush_rate'] = flush / total_cycles if total_cycles > 0 else 0
         
@@ -112,7 +110,7 @@ def generate_summary_table(benchmark_results, use_color=True):
         group_output.append("=" * table_width)
         
         # Header
-        header = f"{'Benchmark':<18} | {'IPC':>7} | {'Cycles':>8} | {'Instr':>8} | {'Bubble':>7} | {'Stall':>7} | {'Branch':>8} | {'Jump':>7}"
+        header = f"{'Benchmark':<18} | {'IPC':>7} | {'Cycles':>8} | {'Instr':>8} | {'Stall':>7} | {'Flush':>7} | {'Branch':>8} | {'Jump':>7}"
         group_output.append(header)
         group_output.append("-" * table_width)
         
@@ -134,8 +132,8 @@ def generate_summary_table(benchmark_results, use_color=True):
             ipc_str = format_ipc(metrics['ipc'])
             cycles_str = format_number(metrics['cycles'])
             instr_str = format_number(metrics['instructions'])
-            bubble_str = format_percentage(metrics['bubble_rate'])
             stall_str = format_percentage(metrics['stall_rate'])
+            flush_str = format_percentage(metrics['flush_rate'])
             branch_str = format_percentage(metrics['branch_rate'])
             jump_str = format_percentage(metrics['jump_rate'])
             
@@ -143,7 +141,7 @@ def generate_summary_table(benchmark_results, use_color=True):
             bench_display = f"{Colors.GREEN}{bench_name:<18}{Colors.RESET}"
             
             # Build row
-            row = f"{bench_display} | {ipc_str:>7} | {cycles_str:>8} | {instr_str:>8} | {bubble_str:>7} | {stall_str:>7} | {branch_str:>8} | {jump_str:>7}"
+            row = f"{bench_display} | {ipc_str:>7} | {cycles_str:>8} | {instr_str:>8} | {stall_str:>7} | {flush_str:>7} | {branch_str:>8} | {jump_str:>7}"
             group_output.append(row)
         
         group_output.append("=" * table_width)

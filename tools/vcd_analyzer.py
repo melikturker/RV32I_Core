@@ -210,11 +210,10 @@ class VCDAnalyzer:
         lines.append("=" * 120)
         lines.append(f"Source: {Path(self.vcd_path).name}")
         lines.append("")
-        # Two-line header with full names for clarity
-        # Control columns: Flush(5) Stall(5) nID(3) nEX(3) nM(2) Fwd1(4) Fwd2(4) = ~32 chars
-        lines.append(f"{'Cycle':<6} | {'PC:':<44} | {'OP:':<19} | {'Flush':<5} {'Stall':<5} {'nID':<3} {'nEX':<3} {'nM':<2} {'Fwd1':<4} {'Fwd2':<4} | {'Notes':<30}")
-        lines.append(f"{'':6} | {'IF':<8} {'ID':<8} {'EX':<8} {'MEM':<8} {'WB':<8} | {'ID':<4} {'EX':<4} {'MEM':<4} {'WB':<4} | {'':5} {'':5} {'':3} {'':3} {'':2} {'':4} {'':4} | {'':30}")
-        lines.append("-" * 140)
+        # Two-line header with aligned columns
+        lines.append(f"{'Cycle':<6} | {'PC:':<44} | {'OP:':<19} | {'CTL':<11} | {'Notes':<30}")
+        lines.append(f"{'':6} | {'IF':<8} {'ID':<8} {'EX':<8} {'MEM':<8} {'WB':<8} | {'ID':<4} {'EX':<4} {'MEM':<4} {'WB':<4} | {'Flush':<5} {'Stall':<5} | {'':30}")
+        lines.append("-" * 120)
         
         for cycle in self.cycles:
             time = cycle * 10 + 5
@@ -233,14 +232,9 @@ class VCDAnalyzer:
             opc_mem = self._get_signal('opcode_MEM', time)
             opc_wb = self._get_signal('opcode_WB', time)
             
-            # Get control signals
+            # Get control signals (only what we display)
             flush = self._get_signal('flush', time)
             stall = self._get_signal('stall_FU', time)
-            nop_id = self._get_signal('nop_ID', time)
-            nop_ex = self._get_signal('nop_EX', time)
-            nop_mem = self._get_signal('nop_MEM', time)
-            fu_sel1 = self._get_signal('FU_sel1', time)
-            fu_sel2 = self._get_signal('FU_sel2', time)
             
             # Track previous cycle for hazard detection
             prev_opc_ex = self._get_signal('opcode_EX', prev_time) if cycle > 0 else None
@@ -258,14 +252,9 @@ class VCDAnalyzer:
             opc_mem_str = f"{opc_mem:02x}" if opc_mem is not None else "--"
             opc_wb_str = f"{opc_wb:02x}" if opc_wb is not None else "--"
             
-            # Format control signals (individual columns)
+            # Format control signals
             f_str = "1" if flush == 1 else "0"
             s_str = "1" if stall == 1 else "0"
-            nid_str = str(nop_id) if nop_id is not None else "-"
-            nex_str = str(nop_ex) if nop_ex is not None else "-"
-            nmem_str = str(nop_mem) if nop_mem is not None else "-"
-            f1_str = str(fu_sel1) if fu_sel1 is not None else "-"
-            f2_str = str(fu_sel2) if fu_sel2 is not None else "-"
             
             # Generate smart notes (priority-based)
             notes = ""
@@ -287,19 +276,7 @@ class VCDAnalyzer:
                 else:
                     notes = "RAW stall"
             
-            # Priority 3: Forwarding events
-            elif fu_sel1 == 1 or fu_sel2 == 1:
-                fwd_type = "FWD" if fu_sel1 == 1 else "FWD(rs2)"
-                if opc_ex == 0x03:
-                    notes = f"LOAD + {fwd_type}"
-                elif opc_ex == 0x23:
-                    notes = f"STORE + {fwd_type}"
-                elif opc_ex == 0x63:
-                    notes = f"BRANCH + {fwd_type}"
-                else:
-                    notes = fwd_type
-            
-            # Priority 4: Special instructions
+            # Priority 3: Special instructions
             elif opc_ex == 0x73:
                 notes = "EBREAK/ECALL"
             elif opc_ex == 0x03:
@@ -309,9 +286,9 @@ class VCDAnalyzer:
             elif opc_ex == 0x63:
                 notes = "BRANCH"
             
-            lines.append(f"{cycle:<6} | {pc_if_str} {pc_id_str} {pc_ex_str} {pc_mem_str} {pc_wb_str} | {opc_id_str:<4} {opc_ex_str:<4} {opc_mem_str:<4} {opc_wb_str:<4} | {f_str:<5} {s_str:<5} {nid_str:<3} {nex_str:<3} {nmem_str:<2} {f1_str:<4} {f2_str:<4} | {notes:<30}")
+            lines.append(f"{cycle:<6} | {pc_if_str} {pc_id_str} {pc_ex_str} {pc_mem_str} {pc_wb_str} | {opc_id_str:<4} {opc_ex_str:<4} {opc_mem_str:<4} {opc_wb_str:<4} | {f_str:<5} {s_str:<5} | {notes:<30}")
         
-        lines.append("-" * 140)
+        lines.append("-" * 120)
         lines.append(f"Total cycles: {len(self.cycles)}")
         
         with open(output_path, 'w') as f:

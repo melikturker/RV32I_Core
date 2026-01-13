@@ -65,7 +65,8 @@ def main(count=100, seed=None, out_file="random_test.hex"):
         # Limit immediates for safety
         imm12 = random.randint(-16, 15) 
         imm20 = random.randint(0, 0xFF)
-        bj_offset = random.choice([4, 8, -4, 0]) # Very local jumps to avoid infinite loops or crashes
+        # Forward-only jumps to avoid infinite loops (no 0 or negative offsets)
+        bj_offset = random.choice([4, 8, 12, 16])
         
         inst = 0
         

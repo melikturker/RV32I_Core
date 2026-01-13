@@ -45,18 +45,6 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ## Stall & Hazard Metrics
 
-### RAW Hazards
-
-**Definition:** Read-After-Write data dependencies detected in the pipeline.
-
-**Interpretation:**
-- Count of potentially hazardous instruction pairs
-- Not all cause stalls (forwarding resolves many)
-- High count is normal for data-intensive code
-- Compare with Forward Rate to assess forwarding effectiveness
-
----
-
 ### Stall Rate
 
 **Definition:** Percentage of cycles the CPU is stalled.
@@ -72,35 +60,16 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ---
 
-### Forward Rate
+### Forwards Used
 
-**Definition:** Percentage of RAW hazards resolved by data forwarding.
-
-**Formula:** `forwards / raw_hazards × 100%`
+**Definition:** Total number of operand forwards performed by the forwarding unit.
 
 **Interpretation:**
-- Higher is better
-- 100%: All hazards forwarded (no stalls from hazards)
-- Below 80%: Load-use hazards present
+- Counts each individual operand forward (rs1 and rs2 independently)
+- High count indicates effective hazard mitigation
+- Shows forwarding unit activity
 
-**Note:** Shows forwarding path effectiveness.
-
----
-
-### Bubble Rate
-
-**Definition:** Percentage of cycles where pipeline contains NOP (no valid instruction).
-
-**Formula:** `bubbles / cycles × 100%`
-
-**Note:** In the current implementation, Bubble Rate is reported based on the hardware `bubbles` counter. If the counter remains zero, focus on **Stall Rate** and **Flush Rate** as the primary indicators of pipeline inefficiency.
-
-**Interpretation:**
-- Lower is better
-- 0%: Ideal pipeline (or bubbles tracked via Stalls/Flushes separately)
-- Relationship: `Bubbles` represent any cycle where a valid instruction does not retire, excluding stalls.
-
-**Recommendation:** Use **IPC** as primary efficiency metric.
+**Note:** This is a raw counter, not a rate. Compare with instructions to assess forwarding density.
 
 ---
 
@@ -150,25 +119,12 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ### Flush Count
 
-**Definition:** Total number of pipeline flushes.
+**Definition:** Total number of pipeline flushes (instructions invalidated).
 
 **Interpretation:**
-- Each flush typically wastes 2 cycles
-- Compare with branch count to assess prediction accuracy
-
----
-
-### Avg Control-Flow Penalty
-
-**Definition:** Average cycles lost per branch/jump instruction.
-
-**Formula:** `(flushes × 2) / (branches + jumps)`
-
-**Typical Range:** 1-2 cycles for mispredicted branches
-
-**Interpretation:**
-- Lower is better
-- High value: Poor branch prediction accuracy
+- Caused by branch/jump taken (static not-taken predictor)
+- May also include data hazard bubbles
+- High flush count indicates control-intensive code
 
 ---
 
@@ -256,12 +212,12 @@ Less common instructions: `lui`, `auipc`
 
 ### Low IPC?
 
-**Causes:** Combination of stalls, flushes, and bubbles
+**Causes:** Combination of stalls and flushes
 
 **Analysis:**
-- Check bubble rate, stall rate, and flush rate
-- High bubble + high flush → branch-heavy code
-- High bubble + high stall → memory dependencies
+- Check stall rate and flush rate
+- High flush rate → branch-heavy code (control hazards)
+- High stall rate → memory dependencies (data hazards)
 - Identify dominant bottleneck and apply targeted optimizations
 
 ---
@@ -277,8 +233,8 @@ python3 runner.py test --performance --check-regression
 
 **Tolerance Thresholds:**
 - IPC: ±2%
-- Bubble Rate: ±1 percentage point
 - Stall Rate: ±1 percentage point
+- Flush Rate: ±1 percentage point
 - Cycles: ±5%
 - Instructions: ±1% (should be very stable)
 

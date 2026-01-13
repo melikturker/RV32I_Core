@@ -454,9 +454,7 @@ module Core(
     wire [63:0] perf_instr /* verilator public */;
     wire [63:0] perf_stalls /* verilator public */;
     wire [63:0] perf_flushes /* verilator public */;
-    wire [63:0] perf_bubbles /* verilator public */;
     wire [63:0] perf_forwards /* verilator public */;
-    wire [63:0] perf_hazards /* verilator public */;
     wire [63:0] perf_branches /* verilator public */;
     wire [63:0] perf_jumps /* verilator public */;
     wire [63:0] perf_mix_r /* verilator public */;
@@ -491,9 +489,7 @@ module Core(
         .instructions(perf_instr),
         .stalls(perf_stalls),
         .flushes(perf_flushes),
-        .bubbles(perf_bubbles),
         .forwards(perf_forwards),
-        .raw_hazards(perf_hazards),
         .cond_branches(perf_branches),
         .uncond_branches(perf_jumps),
         .mix_alu_r(perf_mix_r),

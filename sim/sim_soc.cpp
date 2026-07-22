@@ -7,6 +7,10 @@
 #include <SDL2/SDL.h>
 #include <iostream>
 #include <fstream>
+#include <string>
+#include <cstdio>
+#include <ctime>
+#include <sys/stat.h>
 
 // Constants
 const int WIDTH = 320;
@@ -22,6 +26,20 @@ double sc_time_stamp() {
 
 // DPI Setup Function from sim_vram_dpi.cpp
 extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh);
+// VRAM PNG dump from sim_vram_dpi.cpp
+extern "C" bool dump_vram_png(const char* path);
+
+// Build "logs/screenshots/<prefix>_<timestamp>.png", creating the dir tree.
+static std::string timestamped_screenshot_path(const char* prefix) {
+    mkdir("logs", 0777);
+    mkdir("logs/screenshots", 0777);
+    time_t t = time(nullptr);
+    char ts[32];
+    strftime(ts, sizeof(ts), "%Y%m%d_%H%M%S", localtime(&t));
+    char path[256];
+    snprintf(path, sizeof(path), "logs/screenshots/%s_%s.png", prefix, ts);
+    return std::string(path);
+}
 
 int main(int argc, char** argv) {
     // 1. Initialize Verilator
@@ -63,6 +81,13 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // Clear to black and present immediately. Without this, a program that
+    // never writes VRAM leaves the freshly created window showing stale
+    // compositor garbage until (if ever) the first frame refresh arrives.
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderPresent(renderer);
+
     SDL_Texture* texture = SDL_CreateTexture(
         renderer,
         SDL_PIXELFORMAT_ARGB8888,
@@ -83,12 +108,15 @@ int main(int argc, char** argv) {
     
     // Load Application Hex (handled by Verilog $readmemh in I_mem typically)
     
-    // Check for +TEST_ENABLE plusarg
+    // Check for +TEST_ENABLE and +DUMP_VRAM=<path> plusargs
     bool test_enabled = false;
+    std::string dump_vram_path = "";  // dumped once at program finish if set
     for (int i = 1; i < argc; i++) {
-        if (std::string(argv[i]) == "+TEST_ENABLE") {
+        std::string arg = argv[i];
+        if (arg == "+TEST_ENABLE") {
             test_enabled = true;
-            break;
+        } else if (arg.find("+DUMP_VRAM=") == 0) {
+            dump_vram_path = arg.substr(std::string("+DUMP_VRAM=").size());
         }
     }
     
@@ -100,14 +128,28 @@ int main(int argc, char** argv) {
     }
     
     std::cout << "Starting Simulation Loop..." << std::endl;
+    if (!dump_vram_path.empty())
+        std::cout << "[GUI] Will dump VRAM to " << dump_vram_path << " at program finish." << std::endl;
+    std::cout << "[GUI] Press 'S' to save a screenshot to logs/screenshots/." << std::endl;
+
+    bool dumped_on_finish = false;
 
     while (!Verilated::gotFinish() && !quit) {
         // if (main_time < 10) std::cout << "Cycle: " << main_time << std::endl;
-        
+
         // Handle SDL Events (only check every 10000 cycles to reduce overhead)
         if (main_time % 10000 == 0) {
             while (SDL_PollEvent(&e) != 0) {
-                if (e.type == SDL_QUIT) quit = true;
+                if (e.type == SDL_QUIT) {
+                    quit = true;
+                } else if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_s) {
+                    // 'S' -> save a timestamped screenshot of the current frame.
+                    std::string shot = timestamped_screenshot_path("gui");
+                    if (dump_vram_png(shot.c_str()))
+                        std::cout << "[GUI] Screenshot saved: " << shot << std::endl;
+                    else
+                        std::cerr << "[GUI] Screenshot failed." << std::endl;
+                }
             }
         }
 
@@ -151,6 +193,23 @@ int main(int argc, char** argv) {
              // Acknowledge/Reset the flag
              top->rootp->SoC->video_mem_inst->refresh_frame = 0;
         }
+
+        // On EBREAK, dump the final framebuffer once (if +DUMP_VRAM was given).
+        // The window stays open so the user can keep viewing / press 'S'.
+        if (!dumped_on_finish && !dump_vram_path.empty() && top->program_finished) {
+            if (dump_vram_png(dump_vram_path.c_str()))
+                std::cout << "[GUI] VRAM screenshot saved: " << dump_vram_path << std::endl;
+            else
+                std::cerr << "[GUI] VRAM screenshot failed." << std::endl;
+            dumped_on_finish = true;
+        }
+    }
+
+    // Fallback: if a dump was requested but the program never hit EBREAK (e.g.
+    // the user closed the window on a free-running demo), dump the last frame.
+    if (!dump_vram_path.empty() && !dumped_on_finish) {
+        if (dump_vram_png(dump_vram_path.c_str()))
+            std::cout << "[GUI] VRAM screenshot saved: " << dump_vram_path << std::endl;
     }
 
     // Cleanup (Performance metrics auto-saved via Verilog final block)

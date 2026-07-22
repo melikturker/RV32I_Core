@@ -26,6 +26,13 @@ int main(int argc, char* argv[]) {
                                              SDL_TEXTUREACCESS_STREAMING,
                                              VRAM_WIDTH, VRAM_HEIGHT);
 
+    // Clear to black and present immediately, so the window does not show stale
+    // compositor garbage while we wait for the simulator (or before an app's
+    // first frame refresh).
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderPresent(renderer);
+
     // 2. Connect to Shared Memory
     SharedMemory shm(SHM_NAME, SHM_TOTAL_SIZE);
     std::cout << "Waiting for simulator to start..." << std::endl;

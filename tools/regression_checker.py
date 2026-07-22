@@ -7,6 +7,10 @@ Reports improvements and regressions with color-coded deltas
 
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from performance_summary import BASELINE_METRIC_KEYS
 
 # ANSI color codes
 class Colors:
@@ -27,23 +31,19 @@ def save_baseline(perf_results, baseline_path="tests/performance/expected.json")
     
     for bench_name, (status, metrics) in perf_results.items():
         if status == 'PASS' and metrics:
+            # Consume exactly the keys performance_summary emits (single source
+            # of truth), so the baseline never carries stale/removed metrics.
             baseline[bench_name] = {
-                'ipc': metrics['ipc'],
-                'cycles': metrics['cycles'],
-                'instructions': metrics['instructions'],
-                'bubble_rate': metrics['bubble_rate'],
-                'stall_rate': metrics['stall_rate'],
-                'branch_rate': metrics['branch_rate'],
-                'jump_rate': metrics['jump_rate']
+                key: metrics[key] for key in BASELINE_METRIC_KEYS if key in metrics
             }
-    
+
     # Define tolerance thresholds
     baseline['_tolerances'] = {
         'ipc': 0.02,           # ±2%
         'cycles': 0.05,        # ±5%
         'instructions': 0.01,  # ±1% (should be very stable)
-        'bubble_rate': 0.01,   # ±1 percentage point
         'stall_rate': 0.01,    # ±1 percentage point
+        'flush_rate': 0.01,    # ±1 percentage point
         'branch_rate': 0.01,   # ±1%
         'jump_rate': 0.01      # ±1%
     }
@@ -98,7 +98,7 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
         # Check key metrics
         checks = [
             ('IPC', 'ipc', True),               # Higher is better
-            ('Bubble Rate', 'bubble_rate', False),     # Lower is better
+            ('Flush Rate', 'flush_rate', False),       # Lower is better
             ('Stall Rate', 'stall_rate', False),       # Lower is better
             ('Cycles', 'cycles', False),               # Lower is better
         ]
@@ -134,7 +134,7 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
                 has_regression = True
             
             # Format values with consistent decimals
-            if metric_key in ['ipc', 'bubble_rate', 'stall_rate', 'branch_rate', 'jump_rate']:
+            if metric_key in ['ipc', 'flush_rate', 'stall_rate', 'branch_rate', 'jump_rate']:
                 if metric_key == 'ipc':
                     exp_str = f"{exp_val:.3f}"
                     cur_str = f"{cur_val:.3f}"
@@ -181,7 +181,7 @@ if __name__ == "__main__":
     test_results = {
         'array_sum': ('PASS', {
             'ipc': 0.688, 'cycles': 262153, 'instructions': 180236,
-            'bubble_rate': 0.209, 'stall_rate': 0.062
+            'flush_rate': 0.209, 'stall_rate': 0.062
         })
     }
     

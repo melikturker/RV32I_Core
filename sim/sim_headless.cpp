@@ -46,11 +46,14 @@ void signal_handler(int signum) {
 
 // DPI Setup Function from sim_vram_dpi.cpp
 extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh);
+// VRAM PNG dump from sim_vram_dpi.cpp
+extern "C" bool dump_vram_png(const char* path);
 
 int main(int argc, char** argv) {
     // 1. Argument Parsing
     std::string test_file = "";
     std::string vcd_file = "trace.vcd";  // Default VCD filename
+    std::string dump_vram_path = "";     // +DUMP_VRAM=<path> target (empty = off)
     bool dump_enabled = false;
     bool trace_enabled = false;
     bool interactive_mode = false;
@@ -62,6 +65,8 @@ int main(int argc, char** argv) {
         } else if (arg.find("+VCD=") == 0) {
             vcd_file = arg.substr(5);
             trace_enabled = true;  // Auto-enable trace if VCD path given
+        } else if (arg.find("+DUMP_VRAM=") == 0) {
+            dump_vram_path = arg.substr(std::string("+DUMP_VRAM=").size());
         } else if (arg == "+DUMP") {
             dump_enabled = true;
         } else if (arg == "+TRACE") {
@@ -229,6 +234,17 @@ int main(int argc, char** argv) {
             last_time = now;
             last_cycles = main_time;
             frames = 0;
+        }
+    }
+
+    // === VRAM SCREENSHOT DUMP ===
+    // On program_finished (EBREAK) the framebuffer holds the final rendered
+    // state; write it out as PNG if +DUMP_VRAM=<path> was given.
+    if (!dump_vram_path.empty()) {
+        if (dump_vram_png(dump_vram_path.c_str())) {
+            std::cout << "[SIM] VRAM screenshot saved: " << dump_vram_path << std::endl;
+        } else {
+            std::cerr << "[SIM] VRAM screenshot failed (no framebuffer or write error)." << std::endl;
         }
     }
 

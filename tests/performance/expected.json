@@ -3,8 +3,8 @@
     "ipc": 0.6475770925110133,
     "cycles": 908,
     "instructions": 588,
-    "bubble_rate": 0.0,
     "stall_rate": 0.07048458149779736,
+    "flush_rate": 0.21255506607929514,
     "branch_rate": 0.2193877551020408,
     "jump_rate": 0.0
   },
@@ -12,8 +12,8 @@
     "ipc": 0.672782874617737,
     "cycles": 981,
     "instructions": 660,
-    "bubble_rate": 0.0,
     "stall_rate": 0.06625891946992865,
+    "flush_rate": 0.19775739041794088,
     "branch_rate": 0.19696969696969696,
     "jump_rate": 0.0
   },
@@ -21,8 +21,8 @@
     "ipc": 0.8457831325301205,
     "cycles": 1660,
     "instructions": 1404,
-    "bubble_rate": 0.0,
     "stall_rate": 0.0,
+    "flush_rate": 0.07771084337349397,
     "branch_rate": 0.10327635327635327,
     "jump_rate": 0.0
   },
@@ -30,8 +30,8 @@
     "ipc": 0.7502343017806935,
     "cycles": 2134,
     "instructions": 1601,
-    "bubble_rate": 0.0,
     "stall_rate": 0.0023430178069353325,
+    "flush_rate": 0.12652296157450796,
     "branch_rate": 0.16926920674578388,
     "jump_rate": 0.0024984384759525295
   },
@@ -39,44 +39,44 @@
     "ipc": 0.5946776929601357,
     "cycles": 9432,
     "instructions": 5609,
-    "bubble_rate": 0.0,
     "stall_rate": 0.05587362171331637,
+    "flush_rate": 0.23070398642917728,
     "branch_rate": 0.20520591905865573,
     "jump_rate": 0.10001782848992691
   },
   "mul_naive": {
-    "ipc": 0.6989247311827957,
-    "cycles": 372,
-    "instructions": 260,
-    "bubble_rate": 0.0,
+    "ipc": 0.7035040431266847,
+    "cycles": 371,
+    "instructions": 261,
     "stall_rate": 0.0,
-    "branch_rate": 0.25,
-    "jump_rate": 0.1346153846153846
+    "flush_rate": 0.1509433962264151,
+    "branch_rate": 0.24904214559386972,
+    "jump_rate": 0.13409961685823754
   },
   "mul_fast": {
-    "ipc": 0.7396449704142012,
-    "cycles": 169,
-    "instructions": 125,
-    "bubble_rate": 0.0,
+    "ipc": 0.75,
+    "cycles": 168,
+    "instructions": 126,
     "stall_rate": 0.0,
-    "branch_rate": 0.248,
-    "jump_rate": 0.144
+    "flush_rate": 0.13095238095238096,
+    "branch_rate": 0.24603174603174602,
+    "jump_rate": 0.14285714285714285
   },
   "mul_booth": {
-    "ipc": 0.7334593572778828,
-    "cycles": 529,
-    "instructions": 388,
-    "bubble_rate": 0.0,
-    "stall_rate": 0.001890359168241966,
-    "branch_rate": 0.17783505154639176,
-    "jump_rate": 0.09536082474226804
+    "ipc": 0.7309160305343512,
+    "cycles": 524,
+    "instructions": 383,
+    "stall_rate": 0.0019083969465648854,
+    "flush_rate": 0.13740458015267176,
+    "branch_rate": 0.17493472584856398,
+    "jump_rate": 0.09399477806788512
   },
   "pow_naive": {
     "ipc": 0.6407644677942478,
     "cycles": 186535,
     "instructions": 119525,
-    "bubble_rate": 0.0,
     "stall_rate": 0.0,
+    "flush_rate": 0.17962312702709948,
     "branch_rate": 0.27610123405145365,
     "jump_rate": 0.14225475841874086
   },
@@ -84,8 +84,8 @@
     "ipc": 0.6297029702970297,
     "cycles": 1010,
     "instructions": 636,
-    "bubble_rate": 0.0,
     "stall_rate": 0.0,
+    "flush_rate": 0.18613861386138614,
     "branch_rate": 0.2358490566037736,
     "jump_rate": 0.18081761006289307
   },
@@ -93,8 +93,8 @@
     "ipc": 0.7206030150753768,
     "cycles": 995,
     "instructions": 717,
-    "bubble_rate": 0.0,
     "stall_rate": 0.0,
+    "flush_rate": 0.1407035175879397,
     "branch_rate": 0.18410041841004185,
     "jump_rate": 0.11297071129707113
   },
@@ -102,8 +102,8 @@
     "ipc": 0.6590909090909091,
     "cycles": 88,
     "instructions": 58,
-    "bubble_rate": 0.0,
     "stall_rate": 0.0,
+    "flush_rate": 0.18181818181818182,
     "branch_rate": 0.1724137931034483,
     "jump_rate": 0.1896551724137931
   },
@@ -111,8 +111,8 @@
     "ipc": 0.02,
     "cycles": 0.05,
     "instructions": 0.01,
-    "bubble_rate": 0.01,
     "stall_rate": 0.01,
+    "flush_rate": 0.01,
     "branch_rate": 0.01,
     "jump_rate": 0.01
   }

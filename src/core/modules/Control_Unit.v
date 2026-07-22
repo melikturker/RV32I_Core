@@ -8,6 +8,7 @@ module Control_Unit(
     output reg we_reg,
     output reg we_mem,
     output reg [3:0] alu_sel,
+    output reg op1_sel, // 0: rs1, 1: PC (AUIPC)
     output reg op2_sel, // 0: Reg, 1: Imm
     output reg is_load,
     output reg is_store,
@@ -46,6 +47,7 @@ module Control_Unit(
         we_reg = 0;
         we_mem = 0;
         alu_sel = ALU_ADD;
+        op1_sel = 0; // rs1
         op2_sel = 0;
         is_load = 0;
         is_store = 0;
@@ -135,7 +137,14 @@ module Control_Unit(
                 op2_sel = 1;
                 alu_sel = ALU_LUI; // Special Op
             end
-            
+
+            AUIPC: begin
+                we_reg = 1;
+                op1_sel = 1; // PC
+                op2_sel = 1; // Imm (U-type)
+                alu_sel = ALU_ADD; // rd = PC + imm
+            end
+
             default: ;
         endcase
     end

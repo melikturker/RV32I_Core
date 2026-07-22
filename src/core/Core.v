@@ -63,6 +63,7 @@ module Core(
     wire we_reg_ID;
     wire we_mem_ID;
     wire [3:0] alu_sel_ID;
+    wire op1_sel_ID; // 0: rs1, 1: PC (AUIPC)
     wire op2_sel_ID; // 0: Reg, 1: Imm etc.
     wire is_load_ID;
     wire is_store_ID;
@@ -90,6 +91,7 @@ module Core(
     wire we_reg_EX;
     wire we_mem_EX;
     wire [3:0] alu_sel_EX;
+    wire op1_sel_EX;
     wire op2_sel_EX;
     wire is_load_EX;
     wire is_branch_EX; 
@@ -213,6 +215,7 @@ module Core(
         .we_reg(we_reg_ID),
         .we_mem(we_mem_ID),
         .alu_sel(alu_sel_ID),
+        .op1_sel(op1_sel_ID),
         .op2_sel(op2_sel_ID),
         .is_load(is_load_ID),
         .is_store(is_store_ID),
@@ -240,22 +243,31 @@ module Core(
         case(opcode_ID)
             7'b0100011: imm_selected_ID = imm_S_ID; // Store
             7'b1100011: imm_selected_ID = imm_B_ID; // Branch
-            7'b0110111: imm_selected_ID = imm_U_ID; // LUI/AUIPC
+            7'b0110111: imm_selected_ID = imm_U_ID; // LUI
+            7'b0010111: imm_selected_ID = imm_U_ID; // AUIPC
             7'b1101111: imm_selected_ID = imm_J_ID; // JAL
             default:    imm_selected_ID = imm_I_ID; // ALU Imm, Load, JALR
         endcase
     end
     
     // ID/EX Pipeline Register
-    Pipeline_Reg #(198) ID_EX_Reg (
+    // ID/EX width = 199 bits:
+    //   PC + PC4 + rs1_data + rs2_data + imm            = 32*5        = 160
+    //   rd + rs1_addr + rs2_addr                        =  5*3        =  15  (175)
+    //   we_reg,we_mem,alu_sel[4],op1_sel,op2_sel,       =  1+1+4+1+1
+    //     is_load,is_branch,wb_sel[2]                   =  1+1+2      =  12  (187)
+    //   is_jalr                                         =  1              (188)
+    //   opcode[7] + funct3[3]                           =  7+3        =  10  (198)
+    //   valid                                           =  1              (199)
+    Pipeline_Reg #(199) ID_EX_Reg (
         .clk(clk), .rst(rst),
         .flush(flush_EX),
         .stall(1'b0), // EX stage rarely stalls
-        
+
         .data_in({
-            PC_ID, PC_4_ID, rs1_data_ID, rs2_data_ID, imm_selected_ID, 
+            PC_ID, PC_4_ID, rs1_data_ID, rs2_data_ID, imm_selected_ID,
             rd_ID, rs1_addr_ID, rs2_addr_ID,
-            we_reg_ID, we_mem_ID, alu_sel_ID, op2_sel_ID, is_load_ID, is_branch_ID, wb_sel_ID,
+            we_reg_ID, we_mem_ID, alu_sel_ID, op1_sel_ID, op2_sel_ID, is_load_ID, is_branch_ID, wb_sel_ID,
             is_jalr_ID,
             opcode_ID, funct3_ID,
             valid_ID
@@ -263,7 +275,7 @@ module Core(
         .data_out({
             PC_EX, PC_4_EX, rs1_data_EX, rs2_data_EX, imm_val_EX,
             rd_EX, rs1_addr_EX, rs2_addr_EX,
-            we_reg_EX, we_mem_EX, alu_sel_EX, op2_sel_EX, is_load_EX, is_branch_EX, wb_sel_EX,
+            we_reg_EX, we_mem_EX, alu_sel_EX, op1_sel_EX, op2_sel_EX, is_load_EX, is_branch_EX, wb_sel_EX,
             is_jalr_EX,
             opcode_EX, funct3_EX,
             valid_EX
@@ -292,11 +304,14 @@ module Core(
     assign fwd_data2 = (fwd_sel_B == 2'b00) ? rs2_data_EX :
                        (fwd_sel_B == 2'b01) ? (is_load_MEM ? D_mem_out : alu_result_MEM) : wb_write_data;
                        
+    // AUIPC feeds PC into op1; every other instruction uses the (forwarded) rs1.
+    wire [31:0] alu_op1;
+    assign alu_op1 = (op1_sel_EX) ? PC_EX : fwd_data1;
     assign alu_op2 = (op2_sel_EX) ? imm_val_EX : fwd_data2;
-    
+
     // ALU
     ALU ALU_Inst (
-        .op1(fwd_data1),
+        .op1(alu_op1),
         .op2(alu_op2),
         .alu_sel(alu_sel_EX),
         .alu_out(alu_result_EX),

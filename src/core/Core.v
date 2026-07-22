@@ -179,7 +179,13 @@ module Core(
     assign valid_IF = !rst;
 
     // IF/ID Pipeline Register
-    Pipeline_Reg #(97) IF_ID_Reg ( // 32 PC + 32 PC4 + 32 Instr + 1 valid
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam IFID_W =
+          32   // PC
+        + 32   // PC+4
+        + 32   // instr
+        + 1;   // valid
+    Pipeline_Reg #(IFID_W) IF_ID_Reg (
         .clk(clk), .rst(rst),
         .flush(flush_ID),
         .stall(stall_ID),
@@ -256,15 +262,15 @@ module Core(
     wire is_ebreak_ID = (opcode_ID == 7'b1110011) && instr_ID[20];
 
     // ID/EX Pipeline Register
-    // ID/EX width = 200 bits:
-    //   PC + PC4 + rs1_data + rs2_data + imm            = 32*5        = 160
-    //   rd + rs1_addr + rs2_addr                        =  5*3        =  15  (175)
-    //   we_reg,we_mem,alu_sel[4],op1_sel,op2_sel,       =  1+1+4+1+1
-    //     is_load,is_branch,wb_sel[2]                   =  1+1+2      =  12  (187)
-    //   is_jalr + is_ebreak                             =  1+1        =   2  (189)
-    //   opcode[7] + funct3[3]                           =  7+3        =  10  (199)
-    //   valid                                           =  1              (200)
-    Pipeline_Reg #(200) ID_EX_Reg (
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam IDEX_W =
+          5*32   // PC, PC+4, rs1_data, rs2_data, imm  (5 x 32-bit)
+        + 3*5    // rd, rs1_addr, rs2_addr             (3 x 5-bit)
+        + 12     // we_reg,we_mem,alu_sel[4],op1_sel,op2_sel,is_load,is_branch,wb_sel[2]
+        + 2      // is_jalr, is_ebreak
+        + 10     // opcode[7], funct3[3]
+        + 1;     // valid
+    Pipeline_Reg #(IDEX_W) ID_EX_Reg (
         .clk(clk), .rst(rst),
         .flush(flush_EX),
         .stall(1'b0), // EX stage rarely stalls
@@ -338,14 +344,15 @@ module Core(
     );
     
     // 6. EX/MEM Pipeline Register
-    // EX/MEM width = 147 bits:
-    //   PC + PC4                                        = 32*2        =  64
-    //   alu_result + rs2_store_data                     = 32*2        =  64  (128)
-    //   rd + we_reg + we_mem + is_load + wb_sel[2]      =  5+1+1+1+2  =  10  (138)
-    //   is_ebreak                                       =  1              (139)
-    //   opcode[7]                                       =  7              (146)
-    //   valid                                           =  1              (147)
-    Pipeline_Reg #(147) EX_MEM_Reg (
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam EXMEM_W =
+          2*32   // PC, PC+4                            (2 x 32-bit)
+        + 2*32   // alu_result, rs2_store_data         (2 x 32-bit)
+        + 10     // rd[5], we_reg, we_mem, is_load, wb_sel[2]
+        + 1      // is_ebreak
+        + 7      // opcode[7]
+        + 1;     // valid
+    Pipeline_Reg #(EXMEM_W) EX_MEM_Reg (
         .clk(clk), .rst(rst),
         .flush(1'b0),
         .stall(1'b0),
@@ -404,14 +411,15 @@ module Core(
     // 8. MEM/WB Pipeline Register
     // Carries the is_ebreak flag (detected back in ID) to the WB stage, where it
     // gates program_finished so a program halts precisely when an EBREAK retires.
-    // MEM/WB width = 145 bits:
-    //   PC + PC4                                        = 32*2        =  64
-    //   alu_result + mem_read_data                      = 32*2        =  64  (128)
-    //   rd + we_reg + wb_sel[2]                         =  5+1+2      =   8  (136)
-    //   is_ebreak                                       =  1              (137)
-    //   opcode[7]                                       =  7              (144)
-    //   valid                                           =  1              (145)
-    Pipeline_Reg #(145) MEM_WB_Reg (
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam MEMWB_W =
+          2*32   // PC, PC+4                            (2 x 32-bit)
+        + 2*32   // alu_result, mem_read_data          (2 x 32-bit)
+        + 8      // rd[5], we_reg, wb_sel[2]
+        + 1      // is_ebreak
+        + 7      // opcode[7]
+        + 1;     // valid
+    Pipeline_Reg #(MEMWB_W) MEM_WB_Reg (
         .clk(clk), .rst(rst),
         .flush(1'b0),
         .stall(1'b0),

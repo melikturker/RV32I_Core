@@ -372,10 +372,17 @@ module Core(
     );
     
     // 7. MEM Stage
+    // Data address space is partitioned at VRAM_BASE:
+    //   [0, VRAM_BASE)   -> D-RAM  (read/write)
+    //   [VRAM_BASE, ...) -> VRAM   (WRITE-ONLY; reads return 0)
+    // A store is routed to exactly one target based on this split, so nothing is
+    // ever shadow-written into both memories.
+    localparam VRAM_BASE = 32'h00008000;
+
     assign ALU_out_MEM = alu_result_MEM;
     assign Store_Data_MEM = rs2_store_data_MEM;
     // assign we_mem_MEM is output
-    assign video_we = we_mem_MEM && (alu_result_MEM >= 32'h00008000); // Simple video map
+    assign video_we = we_mem_MEM && (alu_result_MEM >= VRAM_BASE); // Store to VRAM region
     assign video_addr = alu_result_MEM;
     assign video_data = rs2_store_data_MEM;
     
@@ -414,11 +421,13 @@ module Core(
 
     
     // Data Memory
+    // Only writes below VRAM_BASE reach D-RAM; stores into the VRAM region go to
+    // video alone (see video_we above), so the two never alias.
     D_mem D_mem(
         .address(ALU_out_MEM),
         .data_in(Store_Data_MEM),
         .data_out(D_mem_out),
-        .we(we_mem_MEM),
+        .we(we_mem_MEM && (alu_result_MEM < VRAM_BASE)),
         .clk(clk)
     );
     

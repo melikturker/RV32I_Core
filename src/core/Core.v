@@ -63,6 +63,7 @@ module Core(
     wire we_reg_ID;
     wire we_mem_ID;
     wire [3:0] alu_sel_ID;
+    wire op1_sel_ID; // 0: rs1, 1: PC (AUIPC)
     wire op2_sel_ID; // 0: Reg, 1: Imm etc.
     wire is_load_ID;
     wire is_store_ID;
@@ -90,13 +91,15 @@ module Core(
     wire we_reg_EX;
     wire we_mem_EX;
     wire [3:0] alu_sel_EX;
+    wire op1_sel_EX;
     wire op2_sel_EX;
     wire is_load_EX;
     wire is_branch_EX; 
     wire is_jump_EX;
     wire is_jalr_EX;
+    wire is_ebreak_EX;
     wire [1:0] wb_sel_EX;
-    
+
     // Crucial for Branch Unit:
     wire [6:0] opcode_EX; 
     wire [2:0] funct3_EX;
@@ -126,6 +129,7 @@ module Core(
     wire [31:0] PC_4_MEM; 
     wire is_jalr_MEM;
     wire is_jump_MEM;
+    wire is_ebreak_MEM;
     wire [6:0] opcode_MEM;
     
     // MEM/WB Pipeline Register Outputs
@@ -137,7 +141,7 @@ module Core(
     wire we_reg_WB;
     wire [1:0] wb_sel_WB;
     wire [6:0] opcode_WB;
-    wire [2:0] funct3_WB;
+    wire is_ebreak_WB;
     wire valid_WB;
     
     wire [31:0] wb_write_data; // Final data to RF
@@ -149,7 +153,7 @@ module Core(
     // 1. Hazard Controller
     Hazard_Controller HCU(
         .rs1_ID(rs1_addr_ID), .rs2_ID(rs2_addr_ID),
-        .opcode_ID(opcode_ID),
+        .is_ebreak_ID(is_ebreak_ID),
         .rd_EX(rd_EX), .rd_MEM(rd_MEM),
         .is_load_EX(is_load_EX),
         .branch_taken_EX(branch_taken_EX || jump_taken_EX), // Flush on any control flow change
@@ -213,6 +217,7 @@ module Core(
         .we_reg(we_reg_ID),
         .we_mem(we_mem_ID),
         .alu_sel(alu_sel_ID),
+        .op1_sel(op1_sel_ID),
         .op2_sel(op2_sel_ID),
         .is_load(is_load_ID),
         .is_store(is_store_ID),
@@ -240,31 +245,46 @@ module Core(
         case(opcode_ID)
             7'b0100011: imm_selected_ID = imm_S_ID; // Store
             7'b1100011: imm_selected_ID = imm_B_ID; // Branch
-            7'b0110111: imm_selected_ID = imm_U_ID; // LUI/AUIPC
+            7'b0110111: imm_selected_ID = imm_U_ID; // LUI
+            7'b0010111: imm_selected_ID = imm_U_ID; // AUIPC
             7'b1101111: imm_selected_ID = imm_J_ID; // JAL
             default:    imm_selected_ID = imm_I_ID; // ALU Imm, Load, JALR
         endcase
     end
     
+    // ECALL vs EBREAK: both use the SYSTEM opcode (7'b1110011) and differ only
+    // in instr[20] (imm[0]) -- EBREAK sets it, ECALL clears it. This core has no
+    // trap environment, so ECALL retires as a plain NOP; only EBREAK ends the
+    // program. We detect EBREAK here in ID and carry a 1-bit flag down to WB.
+    wire is_ebreak_ID = (opcode_ID == 7'b1110011) && instr_ID[20];
+
     // ID/EX Pipeline Register
-    Pipeline_Reg #(198) ID_EX_Reg (
+    // ID/EX width = 200 bits:
+    //   PC + PC4 + rs1_data + rs2_data + imm            = 32*5        = 160
+    //   rd + rs1_addr + rs2_addr                        =  5*3        =  15  (175)
+    //   we_reg,we_mem,alu_sel[4],op1_sel,op2_sel,       =  1+1+4+1+1
+    //     is_load,is_branch,wb_sel[2]                   =  1+1+2      =  12  (187)
+    //   is_jalr + is_ebreak                             =  1+1        =   2  (189)
+    //   opcode[7] + funct3[3]                           =  7+3        =  10  (199)
+    //   valid                                           =  1              (200)
+    Pipeline_Reg #(200) ID_EX_Reg (
         .clk(clk), .rst(rst),
         .flush(flush_EX),
         .stall(1'b0), // EX stage rarely stalls
-        
+
         .data_in({
-            PC_ID, PC_4_ID, rs1_data_ID, rs2_data_ID, imm_selected_ID, 
+            PC_ID, PC_4_ID, rs1_data_ID, rs2_data_ID, imm_selected_ID,
             rd_ID, rs1_addr_ID, rs2_addr_ID,
-            we_reg_ID, we_mem_ID, alu_sel_ID, op2_sel_ID, is_load_ID, is_branch_ID, wb_sel_ID,
-            is_jalr_ID,
+            we_reg_ID, we_mem_ID, alu_sel_ID, op1_sel_ID, op2_sel_ID, is_load_ID, is_branch_ID, wb_sel_ID,
+            is_jalr_ID, is_ebreak_ID,
             opcode_ID, funct3_ID,
             valid_ID
         }),
         .data_out({
             PC_EX, PC_4_EX, rs1_data_EX, rs2_data_EX, imm_val_EX,
             rd_EX, rs1_addr_EX, rs2_addr_EX,
-            we_reg_EX, we_mem_EX, alu_sel_EX, op2_sel_EX, is_load_EX, is_branch_EX, wb_sel_EX,
-            is_jalr_EX,
+            we_reg_EX, we_mem_EX, alu_sel_EX, op1_sel_EX, op2_sel_EX, is_load_EX, is_branch_EX, wb_sel_EX,
+            is_jalr_EX, is_ebreak_EX,
             opcode_EX, funct3_EX,
             valid_EX
         })
@@ -292,14 +312,16 @@ module Core(
     assign fwd_data2 = (fwd_sel_B == 2'b00) ? rs2_data_EX :
                        (fwd_sel_B == 2'b01) ? (is_load_MEM ? D_mem_out : alu_result_MEM) : wb_write_data;
                        
+    // AUIPC feeds PC into op1; every other instruction uses the (forwarded) rs1.
+    wire [31:0] alu_op1;
+    assign alu_op1 = (op1_sel_EX) ? PC_EX : fwd_data1;
     assign alu_op2 = (op2_sel_EX) ? imm_val_EX : fwd_data2;
-    
+
     // ALU
     ALU ALU_Inst (
-        .op1(fwd_data1),
+        .op1(alu_op1),
         .op2(alu_op2),
         .alu_sel(alu_sel_EX),
-        .is_signed(1'b1), // Simplified: assume signed. Decoder handles op types.
         .alu_out(alu_result_EX),
         .zero_flag(zero_flag_EX),
         .neg_flag(neg_flag_EX)
@@ -314,20 +336,28 @@ module Core(
         .opcode(opcode_EX),
         .funct3(funct3_EX),
         .zero_flag(zero_flag_EX),
-        .neg_flag(neg_flag_EX),
+        .lt_flag(alu_result_EX[0]), // SLT/SLTU less-than result (bit 0) for BLT..BGEU
         .branch_taken(branch_taken_EX),
         .jump_taken(jump_taken_EX)
     );
     
     // 6. EX/MEM Pipeline Register
-    Pipeline_Reg #(146) EX_MEM_Reg (
+    // EX/MEM width = 147 bits:
+    //   PC + PC4                                        = 32*2        =  64
+    //   alu_result + rs2_store_data                     = 32*2        =  64  (128)
+    //   rd + we_reg + we_mem + is_load + wb_sel[2]      =  5+1+1+1+2  =  10  (138)
+    //   is_ebreak                                       =  1              (139)
+    //   opcode[7]                                       =  7              (146)
+    //   valid                                           =  1              (147)
+    Pipeline_Reg #(147) EX_MEM_Reg (
         .clk(clk), .rst(rst),
-        .flush(1'b0), 
-        .stall(1'b0), 
+        .flush(1'b0),
+        .stall(1'b0),
         .data_in({
             PC_EX, PC_4_EX,
-            alu_result_EX, fwd_data2, 
+            alu_result_EX, fwd_data2,
             rd_EX, we_reg_EX, we_mem_EX, is_load_EX, wb_sel_EX,
+            is_ebreak_EX,
             opcode_EX,
             valid_EX
         }),
@@ -335,16 +365,24 @@ module Core(
             PC_MEM, PC_4_MEM,
             alu_result_MEM, rs2_store_data_MEM,
             rd_MEM, we_reg_MEM, we_mem_MEM, is_load_MEM, wb_sel_MEM,
+            is_ebreak_MEM,
             opcode_MEM,
             valid_MEM
         })
     );
     
     // 7. MEM Stage
+    // Data address space is partitioned at VRAM_BASE:
+    //   [0, VRAM_BASE)   -> D-RAM  (read/write)
+    //   [VRAM_BASE, ...) -> VRAM   (WRITE-ONLY; reads return 0)
+    // A store is routed to exactly one target based on this split, so nothing is
+    // ever shadow-written into both memories.
+    localparam VRAM_BASE = 32'h00008000;
+
     assign ALU_out_MEM = alu_result_MEM;
     assign Store_Data_MEM = rs2_store_data_MEM;
     // assign we_mem_MEM is output
-    assign video_we = we_mem_MEM && (alu_result_MEM >= 32'h00008000); // Simple video map
+    assign video_we = we_mem_MEM && (alu_result_MEM >= VRAM_BASE); // Store to VRAM region
     assign video_addr = alu_result_MEM;
     assign video_data = rs2_store_data_MEM;
     
@@ -383,46 +421,36 @@ module Core(
 
     
     // Data Memory
+    // Only writes below VRAM_BASE reach D-RAM; stores into the VRAM region go to
+    // video alone (see video_we above), so the two never alias.
     D_mem D_mem(
         .address(ALU_out_MEM),
         .data_in(Store_Data_MEM),
         .data_out(D_mem_out),
-        .we(we_mem_MEM),
+        .we(we_mem_MEM && (alu_result_MEM < VRAM_BASE)),
         .clk(clk)
     );
     
     // 8. MEM/WB Pipeline Register
-    // Needs opcode/funct3 for EBREAK detection in WB
-    
-    // We didn't pass opcode/funct3 to MEM in previous steps.
-    // Need to extend EX_MEM and MEM_WB.
-    // QUICK FIX: Pass them through EX_MEM now.
-    
-    // ... Wait, modifying EX_MEM instantiation above to carry opcode/funct3 ...
-    // Since I can't edit previous blocks easily without context, I will assume they are available 
-    // OR I will re-instantiate EX_MEM and MEM_WB here correctly if I replace the whole block.
-    // Replace limitation makes it hard.
-    
-    // Let's implement EBREAK detection in ID or EX for simplicity?
-    // No, must be in WB to be precise "retired".
-    
-    // Alternative: Pass `is_ebreak` signal down pipeline.
-    // In ID: Detect EBREAK.
-    // is_system_ID = (opcode == 7'b1110011);
-    // Pass is_system through registers.
-    
-    // We lost funct3 in EX_MEM? ID_EX has it. EX_MEM didn't include it. 
-    // Opcode is enough for EBREAK (7'b1110011).
-    
-    Pipeline_Reg #(144) MEM_WB_Reg (
+    // Carries the is_ebreak flag (detected back in ID) to the WB stage, where it
+    // gates program_finished so a program halts precisely when an EBREAK retires.
+    // MEM/WB width = 145 bits:
+    //   PC + PC4                                        = 32*2        =  64
+    //   alu_result + mem_read_data                      = 32*2        =  64  (128)
+    //   rd + we_reg + wb_sel[2]                         =  5+1+2      =   8  (136)
+    //   is_ebreak                                       =  1              (137)
+    //   opcode[7]                                       =  7              (144)
+    //   valid                                           =  1              (145)
+    Pipeline_Reg #(145) MEM_WB_Reg (
         .clk(clk), .rst(rst),
-        .flush(1'b0), 
+        .flush(1'b0),
         .stall(1'b0),
         .data_in({
             PC_MEM, PC_4_MEM,
             alu_result_MEM,
-            D_mem_out, 
+            D_mem_out,
             rd_MEM, we_reg_MEM, wb_sel_MEM,
+            is_ebreak_MEM,
             opcode_MEM,
             valid_MEM
         }),
@@ -431,6 +459,7 @@ module Core(
             alu_result_WB,
             mem_read_data_WB,
             rd_WB, we_reg_WB, wb_sel_WB,
+            is_ebreak_WB,
             opcode_WB,
             valid_WB
         })
@@ -445,8 +474,9 @@ module Core(
     // instruction_retired is true when a valid instruction reaches WB
     assign instruction_retired = valid_WB && !rst;
 
-    // Program Finished Logic (must be valid instruction)
-    assign program_finished = valid_WB && (opcode_WB == 7'b1110011);
+    // Program Finished Logic: only a retiring EBREAK ends the program (ECALL,
+    // the other SYSTEM instruction, retires as a NOP -- see is_ebreak_ID above).
+    assign program_finished = valid_WB && is_ebreak_WB;
 
     // 10. Performance Monitoring Unit (PMU)
 `ifdef SIMULATION

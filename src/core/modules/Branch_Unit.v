@@ -3,9 +3,9 @@
 module Branch_Unit(
     input [6:0] opcode,
     input [2:0] funct3,
-    input zero_flag, // From ALU
-    input neg_flag,  // From ALU
-    
+    input zero_flag, // From ALU: SUB result == 0 (used by BEQ/BNE)
+    input lt_flag,   // From ALU: SLT/SLTU less-than result in bit 0 (used by BLT..BGEU)
+
     output reg branch_taken,
     output reg jump_taken // Unconditional Jump (JAL, JALR)
 );
@@ -24,10 +24,10 @@ module Branch_Unit(
                 case(funct3)
                     3'b000: branch_taken = zero_flag;       // BEQ
                     3'b001: branch_taken = !zero_flag;      // BNE
-                    3'b100: branch_taken = neg_flag;        // BLT
-                    3'b101: branch_taken = !neg_flag;       // BGE
-                    3'b110: branch_taken = neg_flag;        // BLTU (Unsigned comparison handled by ALU setting neg_flag correctly for unsigned ops)
-                    3'b111: branch_taken = !neg_flag;       // BGEU
+                    3'b100: branch_taken = lt_flag;         // BLT  (signed less-than)
+                    3'b101: branch_taken = !lt_flag;        // BGE  (signed greater-or-equal)
+                    3'b110: branch_taken = lt_flag;         // BLTU (unsigned less-than)
+                    3'b111: branch_taken = !lt_flag;        // BGEU (unsigned greater-or-equal)
                     default: branch_taken = 1'b0;
                 endcase
             end

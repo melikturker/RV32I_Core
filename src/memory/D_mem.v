@@ -9,10 +9,15 @@ module D_mem(address, data_in, data_out, we, clk);
 	output reg [31:0] data_out;  // reg is OK in combinational always @(*)
 	
 	reg [31:0] Memory[16383:0] /*verilator public*/; // 16384 words = 64KB (0x0000 - 0xFFFF)
-	
+
 	// Address Decoding
-	// wire is_vram = (address >= 32'h00008000); // Removed: Handled by Core/SoC now
-	wire is_ram  = (address < 32'h00010000); // 16384 words * 4 bytes = 65536 (0x10000)
+	// The data address space is partitioned at the VRAM base (0x8000):
+	//   [0x0000, 0x8000) -> D-RAM: reads and writes hit this memory.
+	//   [0x8000, ...)    -> VRAM (handled in Core): write-only, so from D-RAM's
+	//                       point of view it does not exist. Writes are gated off
+	//                       in Core and reads here return 0, keeping the two
+	//                       regions from aliasing.
+	wire is_ram  = (address < 32'h00008000);
     
     // Video Memory Instance REMOVED
 	

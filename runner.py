@@ -383,6 +383,7 @@ def generate_performance_summary(perf_results, args):
         print(f"\n💾 Baseline saved to: {baseline_path}")
     
     # Check regression if requested
+    has_regression = False
     if args.check_regression:
         report_lines, has_regression = check_regression(perf_results)
         for line in report_lines:
@@ -405,6 +406,11 @@ def generate_performance_summary(perf_results, args):
         save_path = None if args.save is True else args.save
         saved_file = save_report(summary_text, save_path, verbose_content)
         print(f"\n💾 Report saved to: {saved_file}")
+
+    # A detected regression must gate the exit code so CI can rely on
+    # --check-regression instead of it being display-only.
+    if args.check_regression and has_regression:
+        sys.exit(1)
 
 
 def cmd_test(args):
@@ -654,6 +660,8 @@ def cmd_test(args):
         sys.exit(1)
 
 def cmd_coverage(args):
+    ensure_dirs()
+
     # 1. Build Coverage Simulator
     log("Building Coverage-Instrumented Simulator...")
     args.mode = "coverage"
@@ -676,8 +684,8 @@ def cmd_coverage(args):
         log_error("Simulation failed/crashed during coverage collection.")
         return
 
-    # 4. Generate Report
-    cov_dat = os.path.join("logs", "coverage.dat")
+    # 4. Generate Report (paths anchored to the repo root, not the caller's cwd)
+    cov_dat = os.path.join(PROJECT_ROOT, "logs", "coverage.dat")
     if not os.path.exists(cov_dat):
         log_error("Coverage data not found. Simulation might have failed to write it.")
         return
@@ -689,7 +697,7 @@ def cmd_coverage(args):
     if shutil.which("verilator_coverage"):
         try:
             # Create annotated source
-            anno_dir = os.path.join("logs", "annotated")
+            anno_dir = os.path.join(PROJECT_ROOT, "logs", "annotated")
             os.makedirs(anno_dir, exist_ok=True)
             
             # Generate Annotation
@@ -704,7 +712,7 @@ def cmd_coverage(args):
             print(rank_output)
             
             print(f"✅ \033[92mCoverage Report Generated!\033[0m")
-            print(f"   📂 Annotated Source Code: \033[96m{os.path.join(PROJECT_ROOT, anno_dir)}\033[0m")
+            print(f"   📂 Annotated Source Code: \033[96m{anno_dir}\033[0m")
             print(f"   👉 Open '{anno_dir}/VSoC_Core.v' to see line execution counts.")
 
         except subprocess.CalledProcessError as e:

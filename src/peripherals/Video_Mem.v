@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 module Video_Mem(
     input clk,
     input we,
@@ -15,8 +17,7 @@ module Video_Mem(
     end
 
     localparam REFRESH_ADDR = 32'h54000;
-    localparam VRAM_BASE_ADDR = 32'h8000;
-    
+
     // Kept for backward compatibility if any internal logic uses it, 
     // but effectively unused for storage.
     reg [31:0] refresh_frame /*verilator public*/; 

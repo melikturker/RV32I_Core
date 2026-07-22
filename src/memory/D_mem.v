@@ -2,13 +2,18 @@
 
 module D_mem(address, data_in, data_out, we, clk);
 	
+	// ADDR_TOP is the first byte address NOT owned by D-RAM (the VRAM base).
+	// Core.v passes its VRAM_BASE here so the partition has one source of truth.
+	parameter ADDR_TOP    = 32'h00008000;
+	parameter DEPTH_WORDS = 8192; // 8192 words = 32KB, exactly covering [0, ADDR_TOP)
+
 	input we, clk;
 	input [31:0] address;
 	input [31:0] data_in;
-	
+
 	output reg [31:0] data_out;  // reg is OK in combinational always @(*)
-	
-	reg [31:0] Memory[16383:0] /*verilator public*/; // 16384 words = 64KB (0x0000 - 0xFFFF)
+
+	reg [31:0] Memory[DEPTH_WORDS-1:0] /*verilator public*/;
 
 	// Address Decoding
 	// The data address space is partitioned at the VRAM base (0x8000):
@@ -17,7 +22,7 @@ module D_mem(address, data_in, data_out, we, clk);
 	//                       point of view it does not exist. Writes are gated off
 	//                       in Core and reads here return 0, keeping the two
 	//                       regions from aliasing.
-	wire is_ram  = (address < 32'h00008000);
+	wire is_ram  = (address < ADDR_TOP);
     
     // Video Memory Instance REMOVED
 	

@@ -2,10 +2,12 @@
 
 module I_mem (instruction, address);
 
+parameter DEPTH_WORDS = 2048; // instruction ROM capacity in 32-bit words (8KB default)
+
 input      [31:0] address;
 output reg [31:0] instruction;
 
-reg [31:0] Imem[0:2047] /*verilator public*/;
+reg [31:0] Imem[0:DEPTH_WORDS-1] /*verilator public*/;
 
 //The I-Memory is initially loaded from the hex image named by +TESTFILE,
 // or a default image when that plusarg is absent.

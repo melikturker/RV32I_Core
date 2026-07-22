@@ -399,8 +399,9 @@ module Core(
 
     // Data Memory
     // Only writes below VRAM_BASE reach D-RAM; stores into the VRAM region go to
-    // video alone (see video_we above), so the two never alias.
-    D_mem D_mem(
+    // video alone (see video_we above), so the two never alias. VRAM_BASE is
+    // passed down as D_mem's ADDR_TOP so the partition cannot drift apart.
+    D_mem #(.ADDR_TOP(VRAM_BASE)) D_mem(
         .address(ALU_out_MEM),
         .data_in(Store_Data_MEM),
         .data_out(D_mem_out),

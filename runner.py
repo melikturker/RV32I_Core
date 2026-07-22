@@ -13,6 +13,7 @@ SRC_DIR = os.path.join(PROJECT_ROOT, "src")
 TOOLS_DIR = os.path.join(PROJECT_ROOT, "tools")
 APP_DIR = os.path.join(PROJECT_ROOT, "app")
 TEST_LOG = os.path.join(BUILD_DIR, "test_results.log")
+TEST_TIMEOUT = 30  # seconds; per-test simulation timeout
 
 # --- Helper Functions ---
 def log(msg):
@@ -87,7 +88,7 @@ def cmd_clean(args):
         shutil.rmtree(BUILD_DIR)
     
     # Also clean make artifacts via make if Makefile exists
-    if os.path.exists("Makefile"):
+    if os.path.exists(os.path.join(PROJECT_ROOT, "Makefile")):
         run_cmd("make clean", silent=True)
     
     log_success("Cleaned project workspace.")
@@ -346,7 +347,7 @@ def generate_performance_summary(perf_results, args):
     # Collect verbose content if requested
     verbose_content = None
     if args.verbose:
-        print(f"\n{Colors.BOLD}📋 DETAILED REPORTS{Colors.RESET}\n")
+        print(f"\n\033[1m📋 DETAILED REPORTS\033[0m\n")
         # Note: Detailed reports already shown during test run if --verbose
         verbose_content = "(Detailed reports shown above during test execution)"
     
@@ -485,7 +486,7 @@ def cmd_test(args):
                 cwd=PROJECT_ROOT,
                 capture_output=True,
                 text=True,
-                timeout=30
+                timeout=TEST_TIMEOUT
             )
             output = result.stdout + result.stderr
             
@@ -632,7 +633,7 @@ def cmd_test(args):
             with open(log_file, 'w') as f:
                 f.write(f"=== TEST TIMEOUT ===\n")
                 f.write(f"Test: {test_name}\n")
-                f.write(f"Timeout: 10 seconds\n")
+                f.write(f"Timeout: {TEST_TIMEOUT} seconds\n")
                 f.write(f"Likely causes:\n")
                 f.write(f"  - Infinite loop in test code\n")
                 f.write(f"  - Deadlock in pipeline\n")
@@ -668,7 +669,7 @@ def cmd_coverage(args):
     log("Generating Random Test Vectors (Count=1000)...")
     sim_bin = os.path.join(BUILD_DIR, "sim_cov")
     rand_hex = os.path.join(BUILD_DIR, "random_cov.hex")
-    gen_script = os.path.join(PROJECT_ROOT, "tests", "test_gen.py")
+    gen_script = os.path.join(TOOLS_DIR, "random_instruction_test_gen.py")
     
     run_cmd(f"python3 {gen_script} --out {rand_hex} --count 1000", silent=True)
     

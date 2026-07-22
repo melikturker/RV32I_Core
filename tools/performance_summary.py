@@ -8,6 +8,20 @@ import os
 import sys
 from datetime import datetime
 
+# Single source of truth for the derived metric keys that parse_perf_file()
+# emits and that the regression baseline (expected.json) tracks. Kept here so
+# regression_checker consumes exactly what this module produces (no stale keys
+# like the removed 'bubble_rate').
+BASELINE_METRIC_KEYS = [
+    'ipc',
+    'cycles',
+    'instructions',
+    'stall_rate',
+    'flush_rate',
+    'branch_rate',
+    'jump_rate',
+]
+
 # ANSI color codes
 class Colors:
     GREEN = '\033[92m'

@@ -75,9 +75,11 @@ module Perf_Unit(
             if (stall) stalls <= stalls + 1;
             if (flush) flushes <= flushes + 1;
             
-            // Forwards (count each operand forward individually)
-            if (fwd_A) forwards <= forwards + 1;
-            if (fwd_B) forwards <= forwards + 1;
+            // Forwards (count each operand forward individually).
+            // Must be a SINGLE non-blocking assignment: two separate
+            // `forwards <= forwards + 1` statements would both read the old
+            // value, so a cycle that forwards both operands would only add 1.
+            forwards <= forwards + (fwd_A ? 64'd1 : 64'd0) + (fwd_B ? 64'd1 : 64'd0);
             
             // Branches/Jumps (Events)
             if (branch_taken) cond_branches <= cond_branches + 1;

@@ -52,9 +52,12 @@ extern "C" void dpi_vram_write(int address, int data) {
     // Address is byte address. Convert to word index.
     // Base is 0x8000.
     uint32_t offset = address - 0x8000;
-    
-    // Check range
-    if (offset < SHM_TOTAL_SIZE) {
+
+    // Check range: only the pixel region is a valid framebuffer write. Bounding
+    // by SHM_TOTAL_SIZE (= VRAM_SIZE_BYTES + 4) let a store to 0x53000
+    // (offset == VRAM_SIZE_BYTES) spill onto g_vram_buffer[76800], which is the
+    // refresh-flag word in shared memory. Bound by the pixel bytes only.
+    if (offset < (uint32_t)VRAM_SIZE_BYTES) {
          // Direct Write (Zero Copy!)
          if (g_vram_buffer) {
              g_vram_buffer[offset >> 2] = data;

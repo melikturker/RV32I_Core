@@ -221,14 +221,35 @@ def cmd_run(args):
         if os.path.exists(perf_log):
             os.remove(perf_log)
     
+    # Resolve screenshot target if --screenshot was given.
+    screenshot_path = None
+    if getattr(args, "screenshot", None) is not None:
+        if args.screenshot is True:
+            import datetime
+            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            app_name = os.path.splitext(os.path.basename(args.file))[0]
+            screenshot_path = os.path.join(PROJECT_ROOT, "logs", "screenshots", f"{app_name}_{ts}.png")
+        else:
+            screenshot_path = os.path.abspath(args.screenshot)
+        os.makedirs(os.path.dirname(screenshot_path), exist_ok=True)
+        log(f"Screenshot will be saved to: {screenshot_path}")
+
     # Build command with flags
     test_flag = "+TEST_ENABLE" if args.perf else ""
     vcd_flag = f"+VCD={vcd_path}" if args.trace else ""
-    cmd = f"{sim_bin} +TESTFILE={hex_path} {test_flag} {vcd_flag}".strip()
-    
+    screenshot_flag = f"+DUMP_VRAM={screenshot_path}" if screenshot_path else ""
+    cmd = f"{sim_bin} +TESTFILE={hex_path} {test_flag} {vcd_flag} {screenshot_flag}".strip()
+
     try:
         result = subprocess.run(cmd, shell=True, cwd=PROJECT_ROOT)
-        
+
+        # Report the screenshot result (the sim writes it at program finish).
+        if screenshot_path:
+            if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 0:
+                log_success(f"Screenshot saved: {screenshot_path} ({os.path.getsize(screenshot_path)} bytes)")
+            else:
+                log_error("Screenshot requested but no PNG was produced (did the program reach EBREAK / write VRAM?).")
+
         # Show performance report if --perf enabled and simulation succeeded
         if args.perf and result.returncode == 0:
             perf_log = os.path.join(PROJECT_ROOT, "logs", "perf_counters.txt")
@@ -735,6 +756,8 @@ def main():
        Default template: core_signals
      - \033[96m--gui\033[0m / \033[96m--headless\033[0m : Force simulator mode.
        Default: GUI only for files under app/, headless otherwise.
+     - \033[96m--screenshot [PATH]\033[0m : Dump the VRAM framebuffer as PNG at program finish.
+       Default path: logs/screenshots/<app>_<timestamp>.png
 
   \033[93m5. RUN TESTS\033[0m
      \033[1m./runner.py test [OPTIONS]\033[0m
@@ -802,6 +825,8 @@ Maintainer: Ismail Melik
     p_run_mode = p_run.add_mutually_exclusive_group()
     p_run_mode.add_argument("--gui", action="store_true", help="Force the SDL/GUI simulator")
     p_run_mode.add_argument("--headless", action="store_true", help="Force the headless simulator (default heuristic: GUI only for files under app/)")
+    p_run.add_argument("--screenshot", nargs='?', const=True, metavar="PATH",
+                       help="Dump the VRAM framebuffer as PNG at program finish (default: logs/screenshots/<app>_<timestamp>.png)")
     
     # Command: test
     p_test = subparsers.add_parser("test", help="Run the regression test suite")

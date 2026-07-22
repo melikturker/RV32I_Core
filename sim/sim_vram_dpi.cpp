@@ -3,9 +3,16 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <cstring>
+#include <cstdlib>
 #include "svdpi.h"
 #include "common/VramDefines.h"
 #include "common/SharedMemory.h"
+
+// PNG writer: this TU is the single place the stb implementation is compiled.
+// sim_vram_dpi.cpp links into every simulator binary (headless/gui/coverage),
+// so dump_vram_png() below is available to all of them.
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "common/stb_image_write.h"
 
 // Global pointer for DPI function to access
 static uint32_t* g_vram_buffer = nullptr;
@@ -15,6 +22,29 @@ static volatile uint32_t* g_refresh_flag = nullptr;
 extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh) {
     g_vram_buffer = vram;
     g_refresh_flag = refresh;
+}
+
+// Dump the current VRAM framebuffer (320x240 ARGB8888) as an RGB PNG.
+// Alpha is dropped and pixels are written opaque, so apps that store colors as
+// 0x00RRGGBB still produce a visible image. Returns true on success.
+extern "C" bool dump_vram_png(const char* path) {
+    if (!g_vram_buffer || !path) return false;
+
+    const int W = VRAM_WIDTH;
+    const int H = VRAM_HEIGHT;
+    unsigned char* rgb = (unsigned char*)malloc((size_t)W * H * 3);
+    if (!rgb) return false;
+
+    for (int i = 0; i < W * H; i++) {
+        uint32_t px = g_vram_buffer[i];   // 0xAARRGGBB
+        rgb[i * 3 + 0] = (px >> 16) & 0xFF; // R
+        rgb[i * 3 + 1] = (px >> 8) & 0xFF;  // G
+        rgb[i * 3 + 2] = px & 0xFF;         // B
+    }
+
+    int ok = stbi_write_png(path, W, H, 3, rgb, W * 3);
+    free(rgb);
+    return ok != 0;
 }
 
 // DPI Export Implementation

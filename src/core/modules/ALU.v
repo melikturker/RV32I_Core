@@ -7,8 +7,7 @@ module ALU(
     // Signed vs unsigned is encoded in alu_sel (SLT vs SLTU), so no separate flag is needed.
 
     output reg [31:0] alu_out,
-    output zero_flag,
-    output neg_flag
+    output zero_flag
 );
 
     // ALU Operations Encoding (Matching standard RISC-V funct3/opcode mapping roughly)
@@ -43,6 +42,5 @@ module ALU(
     end
 
     assign zero_flag = (alu_out == 32'b0);
-    assign neg_flag  = alu_out[31];
 
 endmodule

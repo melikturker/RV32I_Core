@@ -11,7 +11,6 @@ module Control_Unit(
     output reg op1_sel, // 0: rs1, 1: PC (AUIPC)
     output reg op2_sel, // 0: Reg, 1: Imm
     output reg is_load,
-    output reg is_store,
     output reg is_branch,
     output reg is_jump,
     output reg is_jalr,
@@ -50,7 +49,6 @@ module Control_Unit(
         op1_sel = 0; // rs1
         op2_sel = 0;
         is_load = 0;
-        is_store = 0;
         is_branch = 0;
         is_jump = 0;
         is_jalr = 0;
@@ -99,7 +97,6 @@ module Control_Unit(
                 we_mem = 1;
                 op2_sel = 1; // Imm
                 alu_sel = ALU_ADD;
-                is_store = 1;
             end
             
             BRANCH: begin

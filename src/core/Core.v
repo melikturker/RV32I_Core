@@ -66,7 +66,6 @@ module Core(
     wire op1_sel_ID; // 0: rs1, 1: PC (AUIPC)
     wire op2_sel_ID; // 0: Reg, 1: Imm etc.
     wire is_load_ID;
-    wire is_store_ID;
     wire is_branch_ID;
     wire is_jump_ID;
     wire is_jalr_ID;
@@ -112,7 +111,6 @@ module Core(
     wire [31:0] alu_result_EX;
     wire [31:0] branch_target_EX; // Calculated Target for Branch/JAL
     wire zero_flag_EX;
-    wire neg_flag_EX;
     wire branch_taken_EX; // From Branch Unit
     wire jump_taken_EX;
     wire valid_MEM;
@@ -126,9 +124,7 @@ module Core(
     // we_mem_MEM is output
     wire is_load_MEM; // Needed for Hazard Unit (Forwarding priority)
     wire [1:0] wb_sel_MEM;
-    wire [31:0] PC_4_MEM; 
-    wire is_jalr_MEM;
-    wire is_jump_MEM;
+    wire [31:0] PC_4_MEM;
     wire is_ebreak_MEM;
     wire [6:0] opcode_MEM;
     
@@ -154,6 +150,8 @@ module Core(
     Hazard_Controller HCU(
         .rs1_ID(rs1_addr_ID), .rs2_ID(rs2_addr_ID),
         .is_ebreak_ID(is_ebreak_ID),
+        .is_ebreak_EX(is_ebreak_EX),
+        .is_ebreak_MEM(is_ebreak_MEM),
         .rd_EX(rd_EX), .rd_MEM(rd_MEM),
         .is_load_EX(is_load_EX),
         .branch_taken_EX(branch_taken_EX || jump_taken_EX), // Flush on any control flow change
@@ -181,7 +179,13 @@ module Core(
     assign valid_IF = !rst;
 
     // IF/ID Pipeline Register
-    Pipeline_Reg #(97) IF_ID_Reg ( // 32 PC + 32 PC4 + 32 Instr + 1 valid
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam IFID_W =
+          32   // PC
+        + 32   // PC+4
+        + 32   // instr
+        + 1;   // valid
+    Pipeline_Reg #(IFID_W) IF_ID_Reg (
         .clk(clk), .rst(rst),
         .flush(flush_ID),
         .stall(stall_ID),
@@ -220,7 +224,6 @@ module Core(
         .op1_sel(op1_sel_ID),
         .op2_sel(op2_sel_ID),
         .is_load(is_load_ID),
-        .is_store(is_store_ID),
         .is_branch(is_branch_ID),
         .is_jump(is_jump_ID),
         .is_jalr(is_jalr_ID),
@@ -259,15 +262,15 @@ module Core(
     wire is_ebreak_ID = (opcode_ID == 7'b1110011) && instr_ID[20];
 
     // ID/EX Pipeline Register
-    // ID/EX width = 200 bits:
-    //   PC + PC4 + rs1_data + rs2_data + imm            = 32*5        = 160
-    //   rd + rs1_addr + rs2_addr                        =  5*3        =  15  (175)
-    //   we_reg,we_mem,alu_sel[4],op1_sel,op2_sel,       =  1+1+4+1+1
-    //     is_load,is_branch,wb_sel[2]                   =  1+1+2      =  12  (187)
-    //   is_jalr + is_ebreak                             =  1+1        =   2  (189)
-    //   opcode[7] + funct3[3]                           =  7+3        =  10  (199)
-    //   valid                                           =  1              (200)
-    Pipeline_Reg #(200) ID_EX_Reg (
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam IDEX_W =
+          5*32   // PC, PC+4, rs1_data, rs2_data, imm  (5 x 32-bit)
+        + 3*5    // rd, rs1_addr, rs2_addr             (3 x 5-bit)
+        + 12     // we_reg,we_mem,alu_sel[4],op1_sel,op2_sel,is_load,is_branch,wb_sel[2]
+        + 2      // is_jalr, is_ebreak
+        + 10     // opcode[7], funct3[3]
+        + 1;     // valid
+    Pipeline_Reg #(IDEX_W) ID_EX_Reg (
         .clk(clk), .rst(rst),
         .flush(flush_EX),
         .stall(1'b0), // EX stage rarely stalls
@@ -323,8 +326,7 @@ module Core(
         .op2(alu_op2),
         .alu_sel(alu_sel_EX),
         .alu_out(alu_result_EX),
-        .zero_flag(zero_flag_EX),
-        .neg_flag(neg_flag_EX)
+        .zero_flag(zero_flag_EX)
     );
     // Branch / Jump Target Calculation
     // JAL / Branch: PC + Imm
@@ -342,14 +344,15 @@ module Core(
     );
     
     // 6. EX/MEM Pipeline Register
-    // EX/MEM width = 147 bits:
-    //   PC + PC4                                        = 32*2        =  64
-    //   alu_result + rs2_store_data                     = 32*2        =  64  (128)
-    //   rd + we_reg + we_mem + is_load + wb_sel[2]      =  5+1+1+1+2  =  10  (138)
-    //   is_ebreak                                       =  1              (139)
-    //   opcode[7]                                       =  7              (146)
-    //   valid                                           =  1              (147)
-    Pipeline_Reg #(147) EX_MEM_Reg (
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam EXMEM_W =
+          2*32   // PC, PC+4                            (2 x 32-bit)
+        + 2*32   // alu_result, rs2_store_data         (2 x 32-bit)
+        + 10     // rd[5], we_reg, we_mem, is_load, wb_sel[2]
+        + 1      // is_ebreak
+        + 7      // opcode[7]
+        + 1;     // valid
+    Pipeline_Reg #(EXMEM_W) EX_MEM_Reg (
         .clk(clk), .rst(rst),
         .flush(1'b0),
         .stall(1'b0),
@@ -386,44 +389,19 @@ module Core(
     assign video_addr = alu_result_MEM;
     assign video_data = rs2_store_data_MEM;
     
-    // Instruction Memory
-    // Port definition from I_mem.v:
-    // module I_mem(instruction, address, we, nop_in, nop_out, rst, clk);
-    // we: Write Enable for ID stage latch inside I_mem? Or Fetch Enable?
-    // In Core.v: we_ID is connected to 'we'. we_ID comes from Stall Unit.
-    // Core Equivalent: !stall_ID or !stall_IF?
-    // Usually I_mem in this design seems to have a latch output that holds instruction during stall.
-    // So 'we' = !stall of the consumer stage (ID).
-    // Let's use !stall_ID.
-    
-    // nop_in: connected to nop_ID in Core.v (Flush).
-    // Core Equivalent: flush_ID.
-    
-    // nop_out: Output from I_mem? 
-    // In Core.v: Connected to nop_CU (which is NOP from Decode?). 
-    // Wait, Core.v connects nop_CU to I_mem 'nop_out'?
-    // Core.v Step 535: I_mem I_mem(instr, PC_IF, we_ID, nop_ID, nop_CU, rst, clk);
-    // 5th argument is OUT if positional?
-    // I_mem.v: input nop_in; output reg nop_out; -> Yes, 5th is output.
-    // So I_mem generates a 'nop_out' signal.
-    // We can leave it open in Core if not used, or use it.
-    
+    // Instruction Memory: a combinational word-addressed ROM. Stalls freeze the
+    // PC and flushes/reset clear the IF/ID register, so no fetch-enable or NOP
+    // injection is needed here.
     I_mem I_mem(
         .instruction(instr),
-        .address(PC_IF),
-        .we(!stall_ID), // Fetch Enable / Pipeline Latch Enable
-        .nop_in(flush_ID),
-        .nop_out(nop_out_dummy), 
-        .rst(rst),
-        .clk(clk)
+        .address(PC_IF)
     );
-    wire nop_out_dummy;
 
-    
     // Data Memory
     // Only writes below VRAM_BASE reach D-RAM; stores into the VRAM region go to
-    // video alone (see video_we above), so the two never alias.
-    D_mem D_mem(
+    // video alone (see video_we above), so the two never alias. VRAM_BASE is
+    // passed down as D_mem's ADDR_TOP so the partition cannot drift apart.
+    D_mem #(.ADDR_TOP(VRAM_BASE)) D_mem(
         .address(ALU_out_MEM),
         .data_in(Store_Data_MEM),
         .data_out(D_mem_out),
@@ -434,14 +412,15 @@ module Core(
     // 8. MEM/WB Pipeline Register
     // Carries the is_ebreak flag (detected back in ID) to the WB stage, where it
     // gates program_finished so a program halts precisely when an EBREAK retires.
-    // MEM/WB width = 145 bits:
-    //   PC + PC4                                        = 32*2        =  64
-    //   alu_result + mem_read_data                      = 32*2        =  64  (128)
-    //   rd + we_reg + wb_sel[2]                         =  5+1+2      =   8  (136)
-    //   is_ebreak                                       =  1              (137)
-    //   opcode[7]                                       =  7              (144)
-    //   valid                                           =  1              (145)
-    Pipeline_Reg #(145) MEM_WB_Reg (
+    // Width = sum of the fields carried in data_in/data_out below.
+    localparam MEMWB_W =
+          2*32   // PC, PC+4                            (2 x 32-bit)
+        + 2*32   // alu_result, mem_read_data          (2 x 32-bit)
+        + 8      // rd[5], we_reg, wb_sel[2]
+        + 1      // is_ebreak
+        + 7      // opcode[7]
+        + 1;     // valid
+    Pipeline_Reg #(MEMWB_W) MEM_WB_Reg (
         .clk(clk), .rst(rst),
         .flush(1'b0),
         .stall(1'b0),

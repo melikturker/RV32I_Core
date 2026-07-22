@@ -66,7 +66,6 @@ module Core(
     wire op1_sel_ID; // 0: rs1, 1: PC (AUIPC)
     wire op2_sel_ID; // 0: Reg, 1: Imm etc.
     wire is_load_ID;
-    wire is_store_ID;
     wire is_branch_ID;
     wire is_jump_ID;
     wire is_jalr_ID;
@@ -112,7 +111,6 @@ module Core(
     wire [31:0] alu_result_EX;
     wire [31:0] branch_target_EX; // Calculated Target for Branch/JAL
     wire zero_flag_EX;
-    wire neg_flag_EX;
     wire branch_taken_EX; // From Branch Unit
     wire jump_taken_EX;
     wire valid_MEM;
@@ -126,9 +124,7 @@ module Core(
     // we_mem_MEM is output
     wire is_load_MEM; // Needed for Hazard Unit (Forwarding priority)
     wire [1:0] wb_sel_MEM;
-    wire [31:0] PC_4_MEM; 
-    wire is_jalr_MEM;
-    wire is_jump_MEM;
+    wire [31:0] PC_4_MEM;
     wire is_ebreak_MEM;
     wire [6:0] opcode_MEM;
     
@@ -220,7 +216,6 @@ module Core(
         .op1_sel(op1_sel_ID),
         .op2_sel(op2_sel_ID),
         .is_load(is_load_ID),
-        .is_store(is_store_ID),
         .is_branch(is_branch_ID),
         .is_jump(is_jump_ID),
         .is_jalr(is_jalr_ID),
@@ -323,8 +318,7 @@ module Core(
         .op2(alu_op2),
         .alu_sel(alu_sel_EX),
         .alu_out(alu_result_EX),
-        .zero_flag(zero_flag_EX),
-        .neg_flag(neg_flag_EX)
+        .zero_flag(zero_flag_EX)
     );
     // Branch / Jump Target Calculation
     // JAL / Branch: PC + Imm
@@ -386,40 +380,14 @@ module Core(
     assign video_addr = alu_result_MEM;
     assign video_data = rs2_store_data_MEM;
     
-    // Instruction Memory
-    // Port definition from I_mem.v:
-    // module I_mem(instruction, address, we, nop_in, nop_out, rst, clk);
-    // we: Write Enable for ID stage latch inside I_mem? Or Fetch Enable?
-    // In Core.v: we_ID is connected to 'we'. we_ID comes from Stall Unit.
-    // Core Equivalent: !stall_ID or !stall_IF?
-    // Usually I_mem in this design seems to have a latch output that holds instruction during stall.
-    // So 'we' = !stall of the consumer stage (ID).
-    // Let's use !stall_ID.
-    
-    // nop_in: connected to nop_ID in Core.v (Flush).
-    // Core Equivalent: flush_ID.
-    
-    // nop_out: Output from I_mem? 
-    // In Core.v: Connected to nop_CU (which is NOP from Decode?). 
-    // Wait, Core.v connects nop_CU to I_mem 'nop_out'?
-    // Core.v Step 535: I_mem I_mem(instr, PC_IF, we_ID, nop_ID, nop_CU, rst, clk);
-    // 5th argument is OUT if positional?
-    // I_mem.v: input nop_in; output reg nop_out; -> Yes, 5th is output.
-    // So I_mem generates a 'nop_out' signal.
-    // We can leave it open in Core if not used, or use it.
-    
+    // Instruction Memory: a combinational word-addressed ROM. Stalls freeze the
+    // PC and flushes/reset clear the IF/ID register, so no fetch-enable or NOP
+    // injection is needed here.
     I_mem I_mem(
         .instruction(instr),
-        .address(PC_IF),
-        .we(!stall_ID), // Fetch Enable / Pipeline Latch Enable
-        .nop_in(flush_ID),
-        .nop_out(nop_out_dummy), 
-        .rst(rst),
-        .clk(clk)
+        .address(PC_IF)
     );
-    wire nop_out_dummy;
 
-    
     // Data Memory
     // Only writes below VRAM_BASE reach D-RAM; stores into the VRAM region go to
     // video alone (see video_we above), so the two never alias.

@@ -3,7 +3,7 @@
 module Hazard_Controller(
     input [4:0] rs1_ID,
     input [4:0] rs2_ID,
-    input [6:0] opcode_ID,
+    input is_ebreak_ID, // SYSTEM instruction that ends the program (EBREAK only)
     input [4:0] rd_EX,
     input [4:0] rd_MEM, // Needed for potential Load-Use check enhancements or debug
     input is_load_EX,
@@ -31,13 +31,14 @@ module Hazard_Controller(
             flush_EX = 1'b1;
         end
         
-        // 2. System Instruction (EBREAK / ECALL) in ID
-        // Flush the fetch stage so no new instructions enter.
-        // And flushing ID means the next instruction (which is already in IF/ID) becomes NOP.
-        // Effectively stops execution flow from proceeding past EBREAK.
-        else if (opcode_ID == 7'b1110011) begin
+        // 2. Program-ending SYSTEM instruction (EBREAK) in ID
+        // Flushing ID turns the instruction already in IF/ID into a NOP, so nothing
+        // past the EBREAK commits before it retires and halts the core.
+        // NOTE: ECALL is NOT included here -- it retires as a plain NOP (no trap
+        // environment), so the instruction following it must run normally.
+        else if (is_ebreak_ID) begin
              flush_ID = 1'b1;
-             // stall_IF = 1'b1; // Optional: Stop fetching? 
+             // stall_IF = 1'b1; // Optional: Stop fetching?
         end
         
         // 3. Load-Use Hazard

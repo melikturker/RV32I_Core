@@ -3,8 +3,7 @@
 module D_mem #(
     // ADDR_TOP is the first byte address NOT owned by D-RAM (the VRAM base).
     // Core.v passes its VRAM_BASE here so the partition has one source of truth.
-    parameter ADDR_TOP    = 32'h00008000,
-    parameter DEPTH_WORDS = 8192 // 8192 words = 32KB, exactly covering [0, ADDR_TOP)
+    parameter ADDR_TOP = 32'h00008000
 )(
     input             clk,
     input             we,
@@ -12,6 +11,10 @@ module D_mem #(
     input      [31:0] data_in,
     output reg [31:0] data_out // reg is OK in combinational always @(*)
 );
+
+    // Depth is derived from ADDR_TOP so the array always covers exactly
+    // [0, ADDR_TOP) and the two can never drift apart.
+    localparam DEPTH_WORDS = ADDR_TOP >> 2;
 
     reg [31:0] Memory[DEPTH_WORDS-1:0] /*verilator public*/;
 

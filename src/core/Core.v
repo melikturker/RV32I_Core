@@ -150,6 +150,8 @@ module Core(
     Hazard_Controller HCU(
         .rs1_ID(rs1_addr_ID), .rs2_ID(rs2_addr_ID),
         .is_ebreak_ID(is_ebreak_ID),
+        .is_ebreak_EX(is_ebreak_EX),
+        .is_ebreak_MEM(is_ebreak_MEM),
         .rd_EX(rd_EX), .rd_MEM(rd_MEM),
         .is_load_EX(is_load_EX),
         .branch_taken_EX(branch_taken_EX || jump_taken_EX), // Flush on any control flow change

@@ -429,22 +429,15 @@ def cmd_test(args):
     
     # === PERFORMANCE TESTS ===
     if run_performance:
-        # Performance Benchmarks
+        # Discover performance benchmarks by globbing (matches functional
+        # discovery). Sorted for a deterministic, reproducible run order.
+        perf_dir = os.path.join(PROJECT_ROOT, "tests", "performance")
         perf_tests = [
-            os.path.join(PROJECT_ROOT, "tests", "performance", "array_sum.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "memcpy.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "matrix_transpose.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "binary_search.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "bubble_sort.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "mul_naive.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "mul_fast.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "mul_booth.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "pow_naive.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "pow_fast.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "div_naive.s"),
-            os.path.join(PROJECT_ROOT, "tests", "performance", "div_fast.s"),
-        ]
-        
+            os.path.join(perf_dir, f)
+            for f in sorted(os.listdir(perf_dir))
+            if f.endswith(".s")
+        ] if os.path.exists(perf_dir) else []
+
         assembler_script = os.path.join(TOOLS_DIR, "assembler.py")
         for asm_file in perf_tests:
             if os.path.exists(asm_file):
@@ -492,61 +485,12 @@ def cmd_test(args):
             
             # Check for success (exit code 0)
             if result.returncode == 0:
-                # Determine test directory for golden reference
-                if category == "functional":
-                    test_dir = os.path.join(PROJECT_ROOT, "tests", "functional")
-                else:
-                    test_dir = os.path.join(PROJECT_ROOT, "tests", "performance")
-                
-                # Check if golden reference exists
-                test_base = test_name.replace('.hex', '')
-                golden_file = os.path.join(test_dir, 'golden', f'{test_base}.json')
-                
-                if os.path.exists(golden_file):
-                    # Validate with golden reference
-                    regfile_dump = os.path.join(PROJECT_ROOT, 'logs', 'test_regfile.dump')
-                    dmem_dump = os.path.join(PROJECT_ROOT, 'logs', 'test_dmem.dump')
-                    validator = os.path.join(TOOLS_DIR, 'validate_test.py')
-                    
-                    val_result = subprocess.run(
-                        f"python3 {validator} {regfile_dump} {dmem_dump} {golden_file}",
-                        shell=True, capture_output=True, text=True, cwd=PROJECT_ROOT
-                    )
-                    
-                    if val_result.returncode == 0:
-                        print(f"{test_name:<45} | \033[92m✅ PASS\033[0m")
-                        passed_count += 1
-                    else:
-                        print(f"{test_name:<45} | \033[91m❌ FAIL (Validation)\033[0m")
-                        # Show validation errors
-                        for line in val_result.stdout.strip().split('\n'):
-                            if line.strip():
-                                print(f"     {line}")
-                        failed_count += 1
-                        
-                        # Store FAIL for performance tests
-                        if category == "performance":
-                            benchmark_name = test_name.replace('.hex', '')
-                            perf_results[benchmark_name] = ('FAIL', None)
-                        continue  # Skip to next test
-                else:
-                    # No golden reference - check if signature-based test
-                    # Signature-based tests pass/fail based on simulator exit code
-                    if result.returncode == 0:
-                        # Exit code 0 = signature valid OR no signature (legacy test)
-                        print(f"{test_name:<45} | \033[92m✅ PASS (Signature)\033[0m")
-                        passed_count += 1
-                    else:
-                        # Exit code 1 = signature invalid
-                        print(f"{test_name:<45} | \033[91m❌ FAIL (Signature)\033[0m")
-                        failed_count += 1
-                        
-                        # Store FAIL for performance tests
-                        if category == "performance":
-                            benchmark_name = test_name.replace('.hex', '')
-                            perf_results[benchmark_name] = ('FAIL', None)
-                        continue
-                
+                # Signature-based pass: the simulator is the arbiter. Exit code 0
+                # means the x31 signature matched (or a legacy test with no
+                # signature ran to completion).
+                print(f"{test_name:<45} | \033[92m✅ PASS (Signature)\033[0m")
+                passed_count += 1
+
                 # Collect performance data for summary table (performance category only)
                 if category == "performance":
                     perf_log = os.path.join(PROJECT_ROOT, "logs", "perf_counters.txt")

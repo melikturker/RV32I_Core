@@ -181,7 +181,7 @@ if __name__ == "__main__":
     test_results = {
         'array_sum': ('PASS', {
             'ipc': 0.688, 'cycles': 262153, 'instructions': 180236,
-            'bubble_rate': 0.209, 'stall_rate': 0.062
+            'flush_rate': 0.209, 'stall_rate': 0.062
         })
     }
     

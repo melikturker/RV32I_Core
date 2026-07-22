@@ -21,6 +21,14 @@ fi
 
 echo "🔒 pre-push: running functional test suite before pushing..."
 
+echo "🧰 pre-push: running tool unit tests..."
+if ! python3 -m unittest discover -s tests/tools -q; then
+    echo ""
+    echo "🚫 PUSH BLOCKED: tool unit tests failed."
+    echo "   To bypass (not recommended): SKIP_TESTS=1 git push  OR  git push --no-verify"
+    exit 1
+fi
+
 # Seed pinned so the random test is deterministic at the gate (matches CI).
 if ! ./runner.py test --functionality --seed 42; then
     echo ""

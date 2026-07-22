@@ -6,10 +6,10 @@
 // D-RAM, and a load from the video region must read back as 0.
 //
 // NOTE: the video base address is built here with lui/addi rather than a hex
-// literal on purpose. runner.py auto-selects the SDL/GUI simulator whenever the
-// source text contains the video base literal, and the GUI simulator does not
-// perform the signature check. Building the address arithmetically keeps this
-// test on the headless simulator.
+// literal. This test needs the headless simulator (the GUI simulator does not
+// perform the signature check); runner.py now selects the simulator by
+// location (GUI only for files under app/), so a test under tests/functional/
+// always runs headless regardless of its constants.
 
 .text
 .globl _start

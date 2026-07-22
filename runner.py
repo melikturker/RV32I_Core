@@ -5,6 +5,7 @@ import subprocess
 import argparse
 import shutil
 import re
+import builtins
 
 # --- Configuration ---
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -14,6 +15,19 @@ TOOLS_DIR = os.path.join(PROJECT_ROOT, "tools")
 APP_DIR = os.path.join(PROJECT_ROOT, "app")
 TEST_LOG = os.path.join(BUILD_DIR, "test_results.log")
 TEST_TIMEOUT = 30  # seconds; per-test simulation timeout
+
+# --- Color / emit path ---
+# Honor NO_COLOR (https://no-color.org) and strip ANSI when stdout is not a TTY
+# (e.g. piped or redirected). The whole codebase emits raw \033[..m escapes
+# inline, so instead of touching every call site we wrap the single emit path:
+# shadow the module-level print() and strip color there when disabled.
+_ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+_COLOR_ENABLED = os.environ.get("NO_COLOR") is None and sys.stdout.isatty()
+
+def print(*args, **kwargs):  # noqa: A001 - intentional builtin shadow (emit path)
+    if not _COLOR_ENABLED:
+        args = tuple(_ANSI_RE.sub('', a) if isinstance(a, str) else a for a in args)
+    builtins.print(*args, **kwargs)
 
 # --- Helper Functions ---
 def log(msg):
@@ -36,6 +50,14 @@ def run_cmd(cmd, cwd=PROJECT_ROOT, silent=False):
         if not silent:
             log_error(f"Command failed: {cmd}")
         sys.exit(e.returncode)
+
+def ensure_dirs():
+    """Create the runtime output dirs early so first-run/fresh-clone flows don't
+    silently drop files. In particular the RTL's Perf_Unit opens
+    logs/perf_counters.txt via $fopen, which fails silently if logs/ is missing
+    and leaves perf counters unwritten."""
+    os.makedirs(os.path.join(PROJECT_ROOT, "logs"), exist_ok=True)
+    os.makedirs(os.path.join(PROJECT_ROOT, "logs", "screenshots"), exist_ok=True)
 
 def check_env():
     """Verify essential tools are available."""
@@ -107,39 +129,45 @@ def cmd_build(args):
     # Makefile is mostly silent now due to modifications, only prints custom echos.
 
 # --- Helper Functions ---
-def detect_gui_needed(file_path):
-    """Detect if the application requires GUI (VRAM usage)."""
+def default_gui_heuristic(file_path):
+    """Default GUI decision when neither --gui nor --headless is given.
+
+    The old heuristic grepped the source text for the literal "0x8000", which
+    false-positived on any unrelated constant containing it and forced tests to
+    build addresses arithmetically to stay headless. Instead, treat files under
+    app/ as GUI demos and everything else (tests, benchmarks) as headless.
+    """
     try:
-        with open(file_path, 'r', errors='ignore') as f:
-            content = f.read()
-            # Simple heuristic: Look for VRAM base address or keyword
-            if "VRAM_BASE" in content or "0x8000" in content or "0x00008000" in content:
-                return True
-            # Also check for explicit header comment if we add one later
-            if "@GUI" in content:
-                return True
+        app_dir = os.path.realpath(APP_DIR) + os.sep
+        return os.path.realpath(file_path).startswith(app_dir)
     except Exception:
-        pass
-    return False
+        return False
 
 def cmd_run(args):
+    ensure_dirs()
+
     # Detect file type of the application
     app_path = os.path.abspath(args.file)
     if not os.path.exists(app_path):
         log_error(f"Application file not found: {app_path}")
         sys.exit(1)
-    
+
     ext = os.path.splitext(app_path)[1]
-    
-    # Auto-Detect Mode
-    use_gui = detect_gui_needed(app_path)
+
+    # Select mode: explicit --gui / --headless win; otherwise use the app/ heuristic.
+    if args.gui:
+        use_gui = True
+    elif args.headless:
+        use_gui = False
+    else:
+        use_gui = default_gui_heuristic(app_path)
     mode_str = "gui" if use_gui else "headless"
     sim_bin_name = "sim_gui" if use_gui else "sim_headless"
     
     # Trace mode check - only works with headless
     if args.trace and use_gui:
         log_error("Trace mode (--trace) is only supported with headless simulation.")
-        log("Application requires GUI (VRAM usage detected). Cannot generate waveform.")
+        log("Running in GUI mode (app/ file or --gui). Pass --headless to generate a waveform.")
         sys.exit(1)
     
     # Ensure simulator exists (Auto-build if needed)
@@ -185,7 +213,7 @@ def cmd_run(args):
         log(f"Waveform will be saved to: {vcd_path}")
             
     # Run Simulation
-    log(f"Launching simulation [{mode_str}] (Auto-Detected)...")
+    log(f"Launching simulation [{mode_str}]...")
     
     # Clear old test artifacts if --perf enabled (prevents showing stale data)
     if args.perf:
@@ -359,6 +387,8 @@ def generate_performance_summary(perf_results, args):
 
 
 def cmd_test(args):
+    ensure_dirs()
+
     # Build headless simulator first if needed
     sim_bin = os.path.join(BUILD_DIR, "sim_headless")
     if not os.path.exists(sim_bin):
@@ -703,7 +733,8 @@ def main():
      - \033[96m--view\033[0m  : Auto-launch GTKWave after trace generation (requires --trace).
      - \033[96m--template <name>\033[0m : Use GTKWave template from tb/templates/<name>.gtkw
        Default template: core_signals
-     - Note: GUI mode is auto-detected based on VRAM usage.
+     - \033[96m--gui\033[0m / \033[96m--headless\033[0m : Force simulator mode.
+       Default: GUI only for files under app/, headless otherwise.
 
   \033[93m5. RUN TESTS\033[0m
      \033[1m./runner.py test [OPTIONS]\033[0m
@@ -768,7 +799,9 @@ Maintainer: Ismail Melik
   Custom combination: exec,pipeline,events,state""")
     p_run.add_argument("--view", action="store_true", help="Auto-launch GTKWave after trace generation (requires --trace)")
     p_run.add_argument("--template", type=str, help="GTKWave template name (e.g., 'core_signals' loads templates/core_signals.gtkw)")
-    # p_run.add_argument("--gui", action="store_true", help="Launch in Graphical User Interface (GUI) mode") (Removed/Auto-detected)
+    p_run_mode = p_run.add_mutually_exclusive_group()
+    p_run_mode.add_argument("--gui", action="store_true", help="Force the SDL/GUI simulator")
+    p_run_mode.add_argument("--headless", action="store_true", help="Force the headless simulator (default heuristic: GUI only for files under app/)")
     
     # Command: test
     p_test = subparsers.add_parser("test", help="Run the regression test suite")

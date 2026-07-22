@@ -162,6 +162,10 @@ class TestStrictness(unittest.TestCase):
         # .fill with size != 4 advanced the PC in pass 1 but emitted nothing
         self.assert_raises_asm(".fill 4, 1, 0")
 
+    def test_unknown_directive_rejected(self):
+        # A typo'd directive silently dropped its data before this check
+        self.assert_raises_asm(".wrod 5")
+
 
 class TestEqv(unittest.TestCase):
     def test_eqv_substitution(self):
@@ -169,10 +173,13 @@ class TestEqv(unittest.TestCase):
         self.assertEqual(words[0], assemble_lines("addi x1, x0, 42")[0])
 
     def test_eqv_token_boundary(self):
-        """A constant named X must not corrupt tokens that merely contain X."""
-        # Old behavior: naive str.replace turned register 'x1' into '41' etc.
-        words = assemble_lines(".eqv X 4\naddi x1, x0, X")
-        self.assertEqual(words[0], assemble_lines("addi x1, x0, 4")[0])
+        """A constant must not corrupt tokens that merely CONTAIN its name.
+
+        Fixture chosen to genuinely trigger the old naive str.replace bug:
+        constant 'A' used to be substituted inside the hex literal 0xAB,
+        turning the immediate 0xAB into 0x1B (word 0x01b00113)."""
+        words = assemble_lines(".eqv A 1\naddi x2, x0, 0xAB")
+        self.assertEqual(words[0], 0x0AB00113)
 
 
 class TestDirectives(unittest.TestCase):

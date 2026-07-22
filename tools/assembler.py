@@ -454,7 +454,12 @@ def assemble(input_file, output_file):
                 align_pow = int(parts[1], 0)
                 align = 1 << align_pow
                 pc = (pc + align - 1) & ~(align - 1)
-            # Other directives don't increment PC
+            elif directive in ('.text', '.data', '.globl', '.global', '.math_mode'):
+                pass  # Section/visibility markers and .math_mode: no PC effect here.
+            else:
+                # A typo'd directive (.wrod, .bytee, ...) would otherwise silently
+                # drop its data and desynchronize every following label.
+                raise AsmError(f"unknown directive '{directive}': {line}")
             continue
         
         clean_lines.append((pc, line))

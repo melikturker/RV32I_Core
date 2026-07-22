@@ -33,6 +33,9 @@ jobs:
           verilator --version
           python3 --version
 
+      - name: Run tool unit tests
+        run: python3 -m unittest discover -s tests/tools -q
+
       - name: Run functional test suite
         # Seed pinned so the random_corner_test is deterministic in CI
         run: ./runner.py test --functionality --seed 42

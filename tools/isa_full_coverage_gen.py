@@ -291,7 +291,7 @@ class ISACoverageGenerator:
         self.code_lines.append("")
         
         self.code_lines.append("test_pass:")
-        self.add_instruction("addi x1, x0, 0xC0DE  // Success marker")
+        self.add_instruction("addi x1, x0, 0x5DE  // Success marker (fits the 12-bit immediate)")
         self.mark_covered("EBREAK")
         self.add_instruction("ebreak")
     

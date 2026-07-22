@@ -33,8 +33,7 @@ _start:
     addi x15, x0, 1      // vy (+1)
     
     // Initial Color (Light Blue: 0xFF33AAFF)
-    lui x8, 0xFF33B
-    addi x8, x8, 0xAFF
+    li x8, 0xFF33AAFF
     
 frame_loop:
     // --- 1. PHYSICS UPDATE ---

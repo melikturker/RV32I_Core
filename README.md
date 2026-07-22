@@ -1,5 +1,6 @@
 # RV32I Core
 
+![CI](https://github.com/melikturker/RV32I_Core/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Verilog](https://img.shields.io/badge/verilog-2005-green.svg)
 ![Simulation](https://img.shields.io/badge/simulation-verilator-orange.svg)
@@ -242,6 +243,23 @@ See [app/README.md](app/README.md) for more details.
 *   **[Performance Benchmarks](tests/performance/README.md)** - Benchmark suite and regression testing
 *   **[Applications](app/README.md)** - Demo applications and visual examples
 
+
+## 🔧 Development Setup
+
+To keep `main` green, the repository ships a **pre-push test gate**. Enable it once per clone:
+
+```bash
+git config core.hooksPath tools/hooks
+```
+
+Once enabled, every `git push` first runs the functional test suite (`./runner.py test --functionality`). If any test fails, the push is blocked so broken commits never reach the remote.
+
+Need to push anyway? Two escape hatches are available:
+
+*   `SKIP_TESTS=1 git push` — skip the test gate while still running the hook.
+*   `git push --no-verify` — skip all Git hooks entirely.
+
+As a portability safeguard, **GitHub Actions** runs the exact same functional suite on a clean Ubuntu machine for every push and pull request, verifying the project builds and passes from scratch.
 
 ## 📜 License
 This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.

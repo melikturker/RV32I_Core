@@ -102,8 +102,17 @@ module Control_Unit(
             
             BRANCH: begin
                 op2_sel = 0; // Compare Registers
-                alu_sel = ALU_SUB; // Use ALU to compare (sets Flags)
                 is_branch = 1;
+                // Pick the ALU op that produces the flag each branch needs:
+                //   BEQ/BNE   -> SUB  (zero_flag carries equality)
+                //   BLT/BGE   -> SLT  (signed less-than lands in alu_out[0])
+                //   BLTU/BGEU -> SLTU (unsigned less-than lands in alu_out[0])
+                case(funct3)
+                    3'b000, 3'b001: alu_sel = ALU_SUB;  // BEQ, BNE
+                    3'b100, 3'b101: alu_sel = ALU_SLT;  // BLT, BGE
+                    3'b110, 3'b111: alu_sel = ALU_SLTU; // BLTU, BGEU
+                    default:        alu_sel = ALU_SUB;
+                endcase
             end
             
             JAL: begin

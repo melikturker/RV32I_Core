@@ -4,8 +4,8 @@ module ALU(
     input [31:0] op1,
     input [31:0] op2,
     input [3:0] alu_sel, // Standardized 4-bit selector
-    input is_signed,     // For SLT/SLTU distinction if needed, or handled by op code
-    
+    // Signed vs unsigned is encoded in alu_sel (SLT vs SLTU), so no separate flag is needed.
+
     output reg [31:0] alu_out,
     output zero_flag,
     output neg_flag

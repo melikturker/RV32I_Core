@@ -299,7 +299,6 @@ module Core(
         .op1(fwd_data1),
         .op2(alu_op2),
         .alu_sel(alu_sel_EX),
-        .is_signed(1'b1), // Simplified: assume signed. Decoder handles op types.
         .alu_out(alu_result_EX),
         .zero_flag(zero_flag_EX),
         .neg_flag(neg_flag_EX)
@@ -314,7 +313,7 @@ module Core(
         .opcode(opcode_EX),
         .funct3(funct3_EX),
         .zero_flag(zero_flag_EX),
-        .neg_flag(neg_flag_EX),
+        .lt_flag(alu_result_EX[0]), // SLT/SLTU less-than result (bit 0) for BLT..BGEU
         .branch_taken(branch_taken_EX),
         .jump_taken(jump_taken_EX)
     );

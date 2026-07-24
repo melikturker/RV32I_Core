@@ -13,7 +13,7 @@ Key highlights:
 *   **5-Stage Pipeline:** Classic Fetch, Decode, Execute, Memory, Writeback architecture.
 *   **Hazard Management:** Full checking for RAW hazards (Forwarding/Stalling) and Control hazards (Branch Prediction/Flushing).
 *   **Visual Simulation:** Includes a custom **SDL2-based GUI** for real-time visualization of the VRAM (320x240 32-bit Color).
-*   **Optmized Math Library:** High-performance software implementations for `mul`, `div`, and `pow` with up to 184x speedup.
+*   **Optimized Math Library:** High-performance software implementations for `mul`, `div`, and `pow` with up to 184x speedup.
 *   **Robust Verification:** Comprehensive suite of functional tests, random instruction labeling, and modular performance benchmarks with automated regression tracking.
 
 This project serves as a clean reference implementation for understanding processor microarchitecture and pipeline controls.
@@ -263,7 +263,7 @@ Need to push anyway? Two escape hatches are available:
 *   `SKIP_TESTS=1 git push` — skip the test gate while still running the hook.
 *   `git push --no-verify` — skip all Git hooks entirely.
 
-As a portability safeguard, **GitHub Actions** runs the exact same tool unit tests and functional suite on a clean Ubuntu machine for every push and pull request, verifying the project builds and passes from scratch.
+As a portability safeguard, **GitHub Actions** runs the exact same tool unit tests and functional suite on a clean Ubuntu machine for pushes to `main` and the prefixed work branches (`chore/**`, `fix/**`, `feat/**`, `docs/**`, `refactor/**`, `perf/**`, `test/**`) and for every pull request to `main`, verifying the project builds and passes from scratch.
 
 ## 📜 License
 This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.

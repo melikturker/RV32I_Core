@@ -10,6 +10,7 @@ The processor uses a specific memory map to interact with the display peripheral
 |--------|---------------|-------------|-------------|
 | **VRAM** | `0x00008000` | `0x00052FFF` | Video Memory (320x240 pixels, 300KB). Each 4 bytes map to a pixel (32-bit ARGB); writes at/above `0x53000` outside the control register are dropped. |
 | **Control**| `0x00054000` | - | Refresh Trigger. Writing to this address forces a frame update. |
+| **Debug** | `0x00060000` | - | Debug print register (simulation only): stored values are echoed to the console. |
 
 > **Note:** The applications write to these addresses using `SW` (Store Word) instructions (each pixel is a 32-bit word; sub-word stores are not yet implemented). The C++ Simulation wrapper captures these writes via DPI to render the graphics window.
 

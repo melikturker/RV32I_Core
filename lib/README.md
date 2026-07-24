@@ -41,7 +41,7 @@ The library supports different implementation strategies selectable via the `.ma
 **Calling Convention:**
 - Arguments in `a0`, `a1`
 - Result in `a0`
-- Clobbers: `t0`, `t1`, `t2`
+- Clobbers: `t0`-`t4` (temporaries; exact set varies by routine/mode)
 - Preserves: `s0-s11`, `ra` (saved/restored internally)
 
 **Usage:**

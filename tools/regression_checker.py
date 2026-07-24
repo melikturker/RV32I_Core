@@ -53,7 +53,9 @@ def save_baseline(perf_results, baseline_path="tests/performance/expected.json")
     
     # Write JSON
     with open(baseline_path, 'w') as f:
-        json.dump(baseline, f, indent=2)
+        # sort_keys keeps repeated --save-baseline runs byte-stable, so an
+        # unchanged tree produces no diff in expected.json.
+        json.dump(baseline, f, indent=2, sort_keys=True)
     
     return baseline_path
 

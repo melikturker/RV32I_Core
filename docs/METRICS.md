@@ -142,12 +142,13 @@ Register-register operations: `add`, `sub`, `and`, `or`, `xor`, `sll`, `srl`, `s
 Immediate operations: `addi`, `andi`, `ori`, `xori`, `slli`, `srli`, `srai`, `slti`, `sltiu`
 
 ### Load
-Memory read operations. Currently only word loads (`lw`) execute; the sub-word
-variants (`lh`, `lb`, `lhu`, `lbu`) are planned but not yet implemented.
+Memory read operations. The sub-word variants (`lh`, `lb`, `lhu`, `lbu`) decode
+but currently execute with **word semantics** (funct3 is ignored in MEM); true
+sub-word behavior is planned.
 
 ### Store
-Memory write operations. Currently only word stores (`sw`) execute; `sh`/`sb`
-are planned.
+Memory write operations. `sh`/`sb` likewise currently behave as word stores;
+true sub-word behavior is planned.
 
 ### Branch
 Conditional branches: `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`

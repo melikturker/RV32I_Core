@@ -7,7 +7,7 @@
 
 ## 📖 Overview
 
-**RV32I Core** is a cycle-accurate, 5-stage pipelined RISC-V processor implementation written in Verilog. It implements the complete **RV32I Base Integer Instruction Set** and is designed for education, simulation, and experimentation.
+**RV32I Core** is a cycle-accurate, 5-stage pipelined RISC-V processor implementation written in Verilog. It implements the **RV32I integer instruction subset** with word-aligned (32-bit) memory access, and is designed for education, simulation, and experimentation. Sub-word memory operations (`LB/LH/LBU/LHU`, `SB/SH`) are planned but not yet implemented.
 
 Key highlights:
 *   **5-Stage Pipeline:** Classic Fetch, Decode, Execute, Memory, Writeback architecture.
@@ -51,8 +51,7 @@ This project serves as a clean reference implementation for understanding proces
     *   **Headless**: High-performance C++ simulation via Verilator for regression testing.
     *   **GUI**: Real-time SDL2-based visualization (640x480 resolution) for graphical applications.
 *   **Debugging**:
-    *   **VCD Analysis**: Text-based trace generation from waveforms (execution, pipeline, events).
-    *   **Auto-bug detection**: Automatically identifies flush bugs, infinite loops, etc.
+    *   **VCD Analysis**: Text-based trace generation from waveforms (execution, pipeline, events, final state).
 *   **Verification**: 
     *   Regression suite including directed tests and random instruction generation.
     *   **Performance regression testing** with automated baseline comparison.
@@ -77,7 +76,7 @@ The core relies on a comprehensive Verilog implementation located in `src/`.
 | `lib/`    | **Assembly libraries** with macros, math functions, and utilities. See [lib/README.md](lib/README.md). |
 | `src/`    | Verilog source code for Core, Memory, and Peripherals. |
 | `sim/`    | C++ Simulation wrappers (Headless, GUI, Coverage). |
-| `tb/`     | Testbench files for Verilog simulation. |
+| `tb/`     | GTKWave save-file templates (`tb/templates/`) for waveform viewing. |
 | `tests/`  | Test suite: Functional tests and Performance benchmarks. |
 | `docs/`   | Documentation (Architecture, Metrics, guides). |
 | `tools/`  | [Python utilities](tools/README.md) (assembler, performance analysis, test generation). |
@@ -92,9 +91,9 @@ The core relies on a comprehensive Verilog implementation located in `src/`.
 The `lib/` directory provides reusable assembly components to accelerate development:
 
 ### Core Features
-- **Pseudo-Instructions**: Simplified syntax (`li`, `mv`, `not`, `neg`, `seqz`, `snez`)
-- **Macros**: Stack operations (`push`/`pop`), function calls
-- **Math Functions**: Optimized software implementations of `__mul`, `__div`, `__mod`, `__pow` with multiple modes (naive, fast, booth). See [lib/README.md](lib/README.md) for performance details.
+- **Pseudo-Instructions**: Simplified syntax (`li`, `mv`, `not`, `neg`, `nop`, `j`, `ret`) plus zero/ordered branch forms (`beqz`, `bnez`, `bgt`, `ble`, `bgtu`, `bleu`)
+- **Macros**: Stack operations (`push`/`pop`), function calls (`call`)
+- **Math Functions**: Optimized software implementations of `__mul`, `__div`, `__mod`, `__power` with multiple modes (naive, fast, booth). See [lib/README.md](lib/README.md) for performance details.
 
 ### Quick Start Example
 ```assembly
@@ -115,7 +114,7 @@ main:
     ret
 ```
 
-**See [lib/README.md](lib/README.md) for complete documentation and [lib/examples/](lib/examples/) for working examples.**
+**See [lib/README.md](lib/README.md) for complete documentation. The runnable examples of the libraries in action are the `lib_*` tests under [tests/functional/](tests/functional/) (e.g. `lib_math_mul.s`, `lib_stack_stress.s`).**
 
 ## 🚀 Quick Start (CLI)
 
@@ -128,28 +127,34 @@ Verify all system dependencies are installed:
 ```
 
 ### 2. Run Applications
-Run the provided demos to visualize processor activity (GUI auto-launches if VRAM is used):
+Run the provided demos to visualize processor activity. The simulator mode is chosen by location — files under `app/` default to the SDL/GUI simulator, everything else runs headless — and can be forced with `--gui` / `--headless`:
 ```bash
-# Colors Demo
+# Colors Demo (app/ file -> GUI by default)
 ./runner.py run app/colors.s
 
 # Audio Bars Visualization
 ./runner.py run app/audio_bars.s
+
+# Force headless, and save a PNG of the final VRAM framebuffer
+./runner.py run app/xor_patterns.s --headless --screenshot
+# -> logs/screenshots/xor_patterns_<timestamp>.png
 ```
+
+Colored terminal output is stripped automatically when stdout is not a TTY or when `NO_COLOR` is set.
 
 ### 3. Debug with VCD Analysis
-Generate text-based analysis from VCD waveforms for easier debugging:
+Generate text-based analysis from VCD waveforms for easier debugging (`--analyze` requires `--trace`, which only runs headless):
 ```bash
-# Full analysis (all 5 trace types + auto-bug detection)
-./runner.py run test.s --trace --analyze=all
+# Full analysis (all 4 trace types)
+./runner.py run tests/functional/signature_test.s --trace --analyze=all
 
 # Quick check (execution + pipeline only)
-./runner.py run test.s --trace --analyze=minimal
+./runner.py run tests/functional/signature_test.s --trace --analyze=minimal
 
-# Bug hunting (pipeline + events + auto-detection)
-./runner.py run test.s --trace --analyze=debug
+# Bug hunting (pipeline + events)
+./runner.py run tests/functional/signature_test.s --trace --analyze=debug
 ```
-Output: `logs/traces/test_TIMESTAMP/` (exec, pipeline, events, state, report)
+Output: `logs/traces/<name>_<timestamp>/` (exec, pipeline, events, state)
 
 See [tools/README.md](tools/README.md#vcd-analyzer) for details.
 
@@ -162,7 +167,7 @@ Execute the full test suite (Functional + Performance):
 
 Run only functional tests (hazards, corner cases, ISA coverage):
 ```bash
-./runner.py test --functional
+./runner.py test --functionality
 ```
 
 Run only performance benchmarks:
@@ -179,21 +184,19 @@ Run performance benchmarks with detailed analysis:
 
 # Show detailed per-benchmark reports
 ./runner.py test --performance --verbose
-
-# Save summary to file
-./runner.py test --performance --save
 ```
 
 ### 6. Regression Testing
 
 Check for performance regressions against baseline:
 ```bash
-# Save current performance as baseline
+# Save current performance as baseline (tests/performance/expected.json)
 ./runner.py test --performance --save-baseline
 
 # Check for regressions
 ./runner.py test --performance --check-regression
 ```
+Baselines track exactly the metrics in `tools/performance_summary.py`'s `BASELINE_METRIC_KEYS` (ipc, cycles, instructions, stall_rate, flush_rate, branch_rate, jump_rate). A detected regression is reported and also makes the command exit non-zero, so it can gate CI.
 
 ### 7. Coverage Analysis
 Generate a code coverage report to see which Verilog lines are executed:
@@ -203,9 +206,10 @@ Generate a code coverage report to see which Verilog lines are executed:
 *Reports are saved to `logs/annotated/`.*
 
 ## 🧪 Verification & Coverage
-The project uses a dual-verification strategy:
-1.  **Directed Tests**: Specific assembly files (`tests/functional/`) checking corner cases (Hazards, Zero Register, etc.).
+The project uses a multi-layer verification strategy:
+1.  **Directed Tests**: Specific assembly files (`tests/functional/`) checking corner cases (Hazards, Zero Register, etc.). Each test self-reports pass/fail through the `x31` signature convention (`0xAA` = pass, `0xFF` = fail), enforced by the simulator's exit code.
 2.  **Random Testing**: `tools/random_instruction_test_gen.py` generates random instruction streams to stress-test the pipeline logic.
+3.  **Tool Unit Tests**: `tests/tools/` holds Python `unittest` suites (e.g. the assembler) run via `python3 -m unittest discover -s tests/tools`; they gate every push and CI run.
 
 Use the `coverage` command to generate an annotated HTML-like report of the Verilog source, identifying untested logic paths.
 
@@ -252,14 +256,14 @@ To keep `main` green, the repository ships a **pre-push test gate**. Enable it o
 git config core.hooksPath tools/hooks
 ```
 
-Once enabled, every `git push` first runs the functional test suite (`./runner.py test --functionality`). If any test fails, the push is blocked so broken commits never reach the remote.
+Once enabled, every `git push` first runs the Python tool unit tests (`python3 -m unittest discover -s tests/tools`) and then the seed-pinned functional suite (`./runner.py test --functionality --seed 42`). If either fails, the push is blocked so broken commits never reach the remote.
 
 Need to push anyway? Two escape hatches are available:
 
 *   `SKIP_TESTS=1 git push` — skip the test gate while still running the hook.
 *   `git push --no-verify` — skip all Git hooks entirely.
 
-As a portability safeguard, **GitHub Actions** runs the exact same functional suite on a clean Ubuntu machine for every push and pull request, verifying the project builds and passes from scratch.
+As a portability safeguard, **GitHub Actions** runs the exact same tool unit tests and functional suite on a clean Ubuntu machine for every push and pull request, verifying the project builds and passes from scratch.
 
 ## 📜 License
 This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.

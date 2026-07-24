@@ -8,10 +8,10 @@ The processor uses a specific memory map to interact with the display peripheral
 
 | Region | Start Address | End Address | Description |
 |--------|---------------|-------------|-------------|
-| **VRAM** | `0x00008000` | `0x00053000` | Video Memory (320x240 pixels). Each 4 bytes map to a pixel (32-bit ARGB). |
+| **VRAM** | `0x00008000` | `0x00052FFF` | Video Memory (320x240 pixels, 300KB). Each 4 bytes map to a pixel (32-bit ARGB); writes at/above `0x53000` outside the control register are dropped. |
 | **Control**| `0x00054000` | - | Refresh Trigger. Writing to this address forces a frame update. |
 
-> **Note:** The applications simply write to these addresses using `SB` (Store Byte) or `SW` (Store Word) instructions. The C++ Simulation wrapper captures these writes via DPI to render the graphics window.
+> **Note:** The applications write to these addresses using `SW` (Store Word) instructions (each pixel is a 32-bit word; sub-word stores are not yet implemented). The C++ Simulation wrapper captures these writes via DPI to render the graphics window.
 
 ## Available Demos
 
@@ -58,7 +58,8 @@ The processor uses a specific memory map to interact with the display peripheral
 
 ## Running Applications
 
-Use the CLI to run these apps (GUI auto-launches if VRAM is used):
+Use the CLI to run these apps. Files under `app/` default to the SDL/GUI
+simulator (override with `--headless`):
 
 ```bash
 # Run Dream (Plasma)
@@ -66,4 +67,7 @@ Use the CLI to run these apps (GUI auto-launches if VRAM is used):
 
 # Run Bouncing Square
 ./runner.py run app/bouncing_square.s
+
+# Capture a PNG of the final frame without opening a window
+./runner.py run app/dream.s --headless --screenshot
 ```

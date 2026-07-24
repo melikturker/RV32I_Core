@@ -30,7 +30,7 @@ Software implementations of arithmetic operations not in RV32I base ISA.
 - `__mul(a0, a1) -> a0` - Multiply two integers (Modes: naive, fast, booth)
 - `__div(a0, a1) -> a0` - Integer division (Modes: naive, fast)
 - `__mod(a0, a1) -> a0` - Modulo operation (Modes: naive, fast)
-- `__pow(a0, a1) -> a0` - Exponentiation (a0^a1) (Modes: naive, fast)
+- `__power(a0, a1) -> a0` - Exponentiation (a0^a1) (Modes: naive, fast)
 
 **Mathematical Modes:**
 The library supports different implementation strategies selectable via the `.math_mode` directive:
@@ -46,6 +46,7 @@ The library supports different implementation strategies selectable via the `.ma
 
 **Usage:**
 ```assembly
+.include "lib/core.s"    # provides the `call` macro
 .include "lib/math.s"
 
 main:
@@ -78,11 +79,20 @@ The assembler (`tools/assembler.py`) supports the following pseudo-instructions 
 | `mv rd, rs` | `addi rd, rs, 0` | Copy register |
 | `not rd, rs` | `xori rd, rs, -1` | Bitwise NOT |
 | `neg rd, rs` | `sub rd, x0, rs` | Two's complement negation |
-| `seqz rd, rs` | `sltiu rd, rs, 1` | Set if equal to zero |
-| `snez rd, rs` | `sltu rd, x0, rs` | Set if not equal to zero |
+| `nop` | `addi x0, x0, 0` | No operation |
 | `j label` | `jal x0, label` | Unconditional jump |
-| `ret` | `jalr x0, ra, 0` | Return from function |
+| `ret` | `jalr x0, x1, 0` | Return from function |
+| `beqz rs, label` | `beq rs, x0, label` | Branch if zero |
+| `bnez rs, label` | `bne rs, x0, label` | Branch if not zero |
+| `bgt rs, rt, label` | `blt rt, rs, label` | Branch if greater-than (signed) |
+| `ble rs, rt, label` | `bge rt, rs, label` | Branch if less-or-equal (signed) |
+| `bgtu rs, rt, label` | `bltu rt, rs, label` | Branch if greater-than (unsigned) |
+| `bleu rs, rt, label` | `bgeu rt, rs, label` | Branch if less-or-equal (unsigned) |
 | `.math_mode mode`| (Assembler control)| Sets expansion mode for math pseudo-ops (`naive`, `fast`, `booth`) |
+
+> **Note:** the assembler is **strict** — an unknown mnemonic, unknown register,
+> unresolved label, or out-of-range immediate aborts assembly with an error
+> rather than silently emitting a zero. (`seqz`/`snez` are *not* provided.)
 
 **Example:**
 ```assembly
@@ -100,10 +110,10 @@ my_function:
     li a0, 42
     neg a1, a0        # a1 = -42
     
-    # Test if zero
+    # Branch if a register is zero
     li a0, 0
-    seqz a1, a0       # a1 = 1 (true)
-    
+    beqz a0, done     # taken -> a0 == 0
+done:
     # Restore and return
     pop s0
     pop ra
@@ -112,9 +122,10 @@ my_function:
 
 ## 📝 Examples
 
-See `lib/examples/` for complete working examples:
-- `pseudo_demo.s` - Demonstrates all pseudo-instructions
-- `math_demo.s` - Math library usage examples
+The libraries are exercised end-to-end by the functional tests under
+[`tests/functional/`](../tests/functional/):
+- `lib_math_mul.s`, `lib_math_div.s`, `lib_math_mod.s`, `lib_math_pow.s` — math routines
+- `lib_stack_stress.s` — `push`/`pop`/`call` macros and recursive calls
 
 ## 🔧 How to Include Libraries
 
@@ -172,6 +183,4 @@ Libraries use standard RISC-V calling conventions:
     - `naive`: Linear O(n) multiplication loop.
     - `fast`: Binary Exponentiation O(log n) (**184x speedup** for $2^{500}$).
 
-For better performance on multiplication/division heavy code, the `fast` mode is enabled by default.
-
-For better performance on multiplication/division heavy code, consider using RV32M extension hardware when available.
+The `fast` mode is enabled by default. For multiplication/division-heavy code on future hardware, consider the RV32M extension when available.

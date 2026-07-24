@@ -24,7 +24,7 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 **Why IPC?** Direct measurement of instruction throughput without overlap issues. Industry standard metric.
 
-**Affected by:** Pipeline stalls, flushes, bubbles
+**Affected by:** Pipeline stalls and flushes
 
 ---
 
@@ -62,10 +62,10 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 
 ### Forwards Used
 
-**Definition:** Total number of operand forwards performed by the forwarding unit.
+**Definition:** Total number of operand forwards performed by the forwarding unit (`FORWARDS` in `perf_counters.txt`).
 
 **Interpretation:**
-- Counts each individual operand forward (rs1 and rs2 independently)
+- Counts each individual operand forward (rs1 and rs2 **independently** — a cycle that forwards both operands adds 2; this per-operand summing is the Phase-1 counter fix)
 - High count indicates effective hazard mitigation
 - Shows forwarding unit activity
 
@@ -113,17 +113,20 @@ For benchmark-specific information, see [tests/performance/README.md](../tests/p
 - Backward branches (loops) always mispredict when taken
 - Above 10%: Branch-heavy code with many mispredictions
 
-**Note:** Cannot be optimized (static predictor limitation).
+**Note:** Cannot be optimized (static predictor limitation). The `FLUSHES`
+counter also includes the pipeline **drain cycles when an `EBREAK` halts** the
+program (Phase-2 in-flight halt), so a short program shows a few flush cycles
+even with no mispredicted branches.
 
 ---
 
 ### Flush Count
 
-**Definition:** Total number of pipeline flushes (instructions invalidated).
+**Definition:** Total number of pipeline flush cycles (`FLUSHES`).
 
 **Interpretation:**
 - Caused by branch/jump taken (static not-taken predictor)
-- May also include data hazard bubbles
+- Also includes the EBREAK halt drain cycles (see Flush Rate note above)
 - High flush count indicates control-intensive code
 
 ---
@@ -139,10 +142,13 @@ Register-register operations: `add`, `sub`, `and`, `or`, `xor`, `sll`, `srl`, `s
 Immediate operations: `addi`, `andi`, `ori`, `xori`, `slli`, `srli`, `srai`, `slti`, `sltiu`
 
 ### Load
-Memory read operations: `lw`, `lh`, `lb`, `lhu`, `lbu`
+Memory read operations. The sub-word variants (`lh`, `lb`, `lhu`, `lbu`) decode
+but currently execute with **word semantics** (funct3 is ignored in MEM); true
+sub-word behavior is planned.
 
 ### Store
-Memory write operations: `sw`, `sh`, `sb`
+Memory write operations. `sh`/`sb` likewise currently behave as word stores;
+true sub-word behavior is planned.
 
 ### Branch
 Conditional branches: `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`
@@ -151,7 +157,8 @@ Conditional branches: `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`
 Unconditional jumps: `jal`, `jalr`
 
 ### System
-System calls: `ecall`, `ebreak`, `fence`
+`SYSTEM` opcode (`0x73`): `ebreak` (ends the program) and `ecall` (retires as a
+NOP — no trap environment).
 
 ### Other
 Less common instructions: `lui`, `auipc`
@@ -226,10 +233,15 @@ Less common instructions: `lui`, `auipc`
 
 Baseline metrics are stored in `tests/performance/expected.json`.
 
-Use regression testing to compare current performance:
+Use regression testing to compare current performance (exits non-zero if a regression is detected, so it can gate CI):
 ```bash
-python3 runner.py test --performance --check-regression
+./runner.py test --performance --check-regression
 ```
+
+The tracked keys are defined once in `tools/performance_summary.py` as
+`BASELINE_METRIC_KEYS` (`ipc`, `cycles`, `instructions`, `stall_rate`,
+`flush_rate`, `branch_rate`, `jump_rate`) — `regression_checker.py` and the
+baseline consume exactly that set.
 
 **Tolerance Thresholds:**
 - IPC: ±2%

@@ -15,7 +15,11 @@ Most users should interact with these via `runner.py`, but they can be used stan
   - **Pre-expansion**: Fully expands all pseudo-instructions (including math ops) before Pass 1 for accurate PC calculation.
   - **Pass 1**: Accurate label resolution across code and data sections.
   - **Pass 2**: Final binary generation.
-- **Features**: Handles all base RV32I instructions, data directives (`.word`, `.byte`, etc.), and `.math_mode`.
+- **Features**: Handles the implemented RV32I instructions, data directives (`.word`, `.fill`, `.align`, etc.), and `.math_mode`.
+- **Strict by design**: errors raise `AsmError` and abort assembly with a
+  message and non-zero exit — it never silently emits a zero word. This catches
+  unknown mnemonics/registers, unresolved labels, misaligned branch/jump targets,
+  and **out-of-range immediates** (range-checked per instruction format).
 - Generates hex format compatible with Verilog `$readmemh`.
 
 ### random_instruction_test_gen.py
@@ -51,9 +55,37 @@ Most users should interact with these via `runner.py`, but they can be used stan
 ## Verification Tools
 
 ### isa_full_coverage_gen.py
-**Usage:** `python3 isa_full_coverage_gen.py`
-- Generates a test suite covering all RISC-V 32I instructions.
-- Used to verify complete ISA support and decode logic.
+**Usage:** `python3 isa_full_coverage_gen.py [--output PATH]`
+- Generates a single test exercising all 38 RV32I base instructions.
+- **Default output:** `tests/functional/isa_full_coverage.s` (override with `--output`/`-o`).
+- The generated test uses the **`x31` signature convention** (`0xAA` = pass via
+  fall-through, `0xFF` = fail via the `test_fail` path) so it self-checks under
+  the simulator like every other functional test.
+- Run manually only when the ISA/decode changes; regenerating is byte-stable.
+
+---
+
+## Simulation Screenshots (VRAM → PNG)
+
+Both simulators can dump the 320×240 VRAM framebuffer as a PNG, using the
+vendored single-header encoder `sim/common/stb_image_write.h`.
+
+**Via runner.py** (recommended):
+```bash
+# Save the final framebuffer at program finish (headless or GUI)
+./runner.py run app/xor_patterns.s --headless --screenshot
+# -> logs/screenshots/<app>_<timestamp>.png   (path printed on completion)
+
+# Choose an explicit path
+./runner.py run app/colors.s --screenshot my_shot.png
+```
+
+**Under the hood:** `--screenshot` passes `+DUMP_VRAM=<path>` to the simulator.
+- Headless (`sim_headless`): dumps once at program finish (`EBREAK`).
+- GUI (`sim_gui`): dumps at program finish, and the **`S`** key saves a
+  timestamped PNG to `logs/screenshots/` at any time.
+
+Screenshots land in `logs/screenshots/` (auto-created by `runner.py`).
 
 ---
 
@@ -72,19 +104,20 @@ Most users should interact with these via `runner.py`, but they can be used stan
 python3 vcd_analyzer.py input.vcd output_dir/
 ```
 
-**Output:** `logs/traces/test_TIMESTAMP/` with 5 trace types:
+**Output:** `logs/traces/<name>_<timestamp>/`. The analyzer supports **4 trace
+types** (`exec`, `pipeline`, `events`, `state`); when run via `runner.py` each is
+written as `<type>.txt`.
 
 ---
 
 ### Analysis Modes
 
 #### `--analyze=all` (Full Analysis)
-Generates all 5 trace files:
+Generates all 4 trace files:
 - **exec.txt**: Execution trace (PC + instruction flow)
 - **pipeline.txt**: Pipeline stage visualization (IF/ID/EX/MEM/WB)
 - **events.txt**: Branch/hazard/system events
 - **state.txt**: Final signal states
-- **report.txt**: Summary + auto-bug detection
 
 **Use case:** Comprehensive debugging session
 
@@ -99,12 +132,11 @@ Generates:
 Generates:
 - **pipeline.txt**: Stage-by-stage visualization
 - **events.txt**: Critical events (branches, flushes)
-- **report.txt**: Auto-detected issues ⚠️
 
 **Use case:** Debugging pipeline bugs, flush timing issues
 
 #### `--analyze=exec,pipeline,events` (Custom)
-Comma-separated list of desired trace types.
+Comma-separated list of desired trace types (`exec`, `pipeline`, `events`, `state`).
 
 **Use case:** Pick exactly what you need
 
@@ -156,19 +188,6 @@ flush                = 0x00000000 (0)
 ```
 **Usage:** Final state verification, signal inspection
 
-#### 5. Debug Report (`report.txt`)
-**Auto-bug detection** + execution summary:
-```
-=== EXECUTION SUMMARY ===
-Total Cycles: 10
-Branch Instructions: 1
-Pipeline Flushes: 2
-
-=== CRITICAL ISSUES DETECTED ===
-⚠️  [Cycle 7] Flush timing bug: EBREAK (0x73) in EX despite flush=1
-```
-**Usage:** Automatic bug spotting, quick issue overview
-
 ---
 
 ### Example Workflows
@@ -177,7 +196,7 @@ Pipeline Flushes: 2
 ```bash
 ./runner.py run loop.s --trace --analyze=debug
 # Check: events.txt (branch taken/not-taken)
-# Check: report.txt (auto-detected issues)
+# Check: pipeline.txt (flush/stall timing)
 ```
 
 **Scenario 2: Quick execution check**
@@ -209,8 +228,7 @@ logs/
         ├── exec.txt
         ├── pipeline.txt
         ├── events.txt
-        ├── state.txt
-        └── report.txt
+        └── state.txt
 ```
 
 **Cleanup:** `rm -rf logs/traces/*` to remove old traces

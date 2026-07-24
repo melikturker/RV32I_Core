@@ -60,18 +60,25 @@ The RV32I core utilizes a **classic 5-stage pipeline** microarchitecture (Fetch,
 - `ALU.v`: Arithmetic Logic Unit
 - `Branch_Unit.v`: Control-flow evaluation logic
 
+**ALU operand-1 mux (`op1_sel`):** most instructions drive the ALU's first
+operand with the (forwarded) `rs1` value. `AUIPC` sets `op1_sel = 1` so the
+ALU's first operand is the instruction's own PC, computing `rd = PC + imm`
+(`Control_Unit.v` sets the mux; `Core.v` selects `PC_EX` vs `fwd_data1`).
+
 ---
 
 ### 4. MEM (Memory Access)
 **Logic:** Defined in `Core.v`
 
 **Responsibilities:**
-- Data Memory access (loads/stores)
-- Memory-mapped I/O (VRAM writes at 0x8000 via SoC.v)
+- Data Memory access (word-aligned loads/stores)
+- Memory-mapped I/O (VRAM writes at `0x8000` via SoC.v)
 
 **Key Components:**
-- `Main_Memory.v`: Instruction and Data memory
-- `Video_Mem.v`: Dedicated VRAM
+- `src/memory/D_mem.v`: Data RAM (word-addressed)
+- `src/peripherals/Video_Mem.v`: Dedicated VRAM (write-only from the core)
+
+*(Instruction memory `src/memory/I_mem.v` is accessed in the IF stage.)*
 
 ---
 
@@ -131,6 +138,41 @@ Stalls the pipeline when forwarding cannot resolve the hazard (load-use case).
 - 2-cycle penalty for taken branches
 - Backward branches (loops) always taken → always flushed
 
+**Branch condition resolution:** rather than a bespoke comparator, the branch
+condition reuses the ALU. `Control_Unit.v` picks the ALU op by `funct3`:
+
+| Branch | ALU op | Flag read by `Branch_Unit.v` |
+|--------|--------|------------------------------|
+| `BEQ` / `BNE` | `SUB` | `zero_flag` (result == 0) |
+| `BLT` / `BGE` | `SLT` | `lt_flag` = `alu_out[0]` (signed less-than) |
+| `BLTU` / `BGEU` | `SLTU` | `lt_flag` = `alu_out[0]` (unsigned less-than) |
+
+`Branch_Unit.v` then reads `zero_flag`/`lt_flag` in EX and asserts
+`branch_taken`. This is the Phase-1 fix that made `BLTU`/`BGEU` (and signed
+overflow cases for `BLT`/`BGE`) correct — the previous design misused a raw
+subtraction sign bit.
+
+---
+
+## System Instructions & Program Termination
+
+`EBREAK` and `ECALL` share the `SYSTEM` opcode (`7'b1110011`) and differ only in
+`instr[20]` (`imm[0]`): `EBREAK` sets it, `ECALL` clears it. This core has no
+trap environment, so:
+
+- **`ECALL`** retires as a plain `NOP` (no effect).
+- **`EBREAK`** ends the program. It is detected in ID (`is_ebreak_ID`) and the
+  1-bit flag is piped to WB, where `program_finished = valid_WB && is_ebreak_WB`
+  fires exactly when the `EBREAK` retires — so termination is precise (an earlier
+  design terminated on *any* `SYSTEM` opcode, which also killed the instruction
+  after an `ECALL`).
+
+**In-flight halt (Phase 2):** while an `EBREAK` is anywhere in ID..MEM, the
+Hazard Controller asserts `stall_IF`, freezing fetch so no younger instruction is
+speculatively fetched behind a halting `EBREAK`. (In real hardware the halt
+releases after retirement; a sticky halted flag would be needed for a permanent
+board-level halt.)
+
 ---
 
 ## Memory System
@@ -138,27 +180,38 @@ Stalls the pipeline when forwarding cannot resolve the hazard (load-use case).
 ### Harvard Architecture
 Separate instruction and data memory spaces for parallel access.
 
-**Instruction Memory:**
-- Read-only during execution
-- Loaded from .hex file at simulation start
-- Size: Configurable (default 64KB)
+**Instruction Memory (`src/memory/I_mem.v`):**
+- Read-only ROM during execution
+- Loaded from the assembled `.hex` file at simulation start
 
-**Data Memory:**
-- Read/write during execution
-- Byte-addressable
-- Size: Configurable (default 64KB)
+**Data Memory (`src/memory/D_mem.v`):**
+- Read/write during execution, **word-addressed** (`address[31:2]`)
+- Depth derived from the VRAM base: `DEPTH_WORDS = ADDR_TOP >> 2` = **8192 words**
+  covering exactly `[0x0000, 0x8000)`
 
-### Memory-Mapped I/O
+### Memory Map (hard partition at the VRAM base)
+
+The data address space is partitioned at the VRAM base `0x8000`, with a single
+source of truth (`Core.v`'s `VRAM_BASE`, passed into `D_mem` as `ADDR_TOP`):
+
+| Range | Region | Access |
+|-------|--------|--------|
+| `[0x0000, 0x8000)` | D-RAM (`D_mem.v`) | Read / write |
+| `[0x8000, ...)` | VRAM (`Video_Mem.v`) | **Write-only; reads return 0** |
+
+**Store Operations:**
+- Addresses `< 0x8000` → D-RAM only
+- Addresses `≥ 0x8000` → VRAM only (the D-RAM write is gated off, so the two
+  regions never alias)
+
+**Loads** from the VRAM region read back as `0` (VRAM is write-only from the
+core's perspective), keeping the partition clean.
 
 **VRAM (Video Memory):**
 - Base address: `0x8000`
 - Resolution: 320×240 pixels
 - Format: 32-bit ARGB (4 bytes per pixel)
 - Interface: SDL2 rendering (scaled 2x to 640×480 window)
-
-**Store Operations:**
-- Addresses < 0x8000 → Data Memory
-- Addresses ≥ 0x8000 → VRAM
 
 ---
 
@@ -179,29 +232,33 @@ Separate instruction and data memory spaces for parallel access.
 
 ## Performance Monitoring
 
-The core includes comprehensive performance counters:
+`Perf_Unit.v` accumulates the following 64-bit counters while `test_enable` is
+high, and writes them to `logs/perf_counters.txt` in its `final` block. These are
+the exact keys emitted (no derived rates — those are computed by the Python
+tooling):
 
-**Cycle Counters:**
-- Total cycles
-- Stall cycles
-- Bubble cycles
-- Flush cycles
+**Cycle / retirement:**
+- `CYCLES` — total cycles
+- `INSTRUCTIONS` — instructions retired
+- `STALLS` — stall cycles
+- `FLUSHES` — flush cycles (**includes the EBREAK drain cycles** added in Phase 2)
 
-**Instruction Counters:**
-- Instructions retired
-- By type: ALU-R, ALU-I, Load, Store, Branch, Jump
+**Hazard / forwarding:**
+- `FORWARDS` — operand forwards, counted **per operand** (rs1 and rs2 tallied
+  independently in a single summed assignment — the Phase-1 fix; a cycle that
+  forwards both operands adds 2)
 
-**Hazard Counters:**
-- RAW hazards detected
-- Forwards executed
-- Stalls incurred
+**Control flow:**
+- `COND_BRANCHES` — taken conditional branches
+- `UNCOND_BRANCHES` — taken unconditional jumps (JAL/JALR)
 
-**Control Flow:**
-- Conditional branches
-- Unconditional jumps
-- Flushes (mispredictions)
+**Instruction mix (by retired opcode):**
+- `ALU_R`, `ALU_I`, `LOAD`, `STORE`, `BRANCH`, `JUMP`, `SYSTEM`
 
-See [METRICS.md](METRICS.md) for detailed metric definitions.
+There is no "bubble" counter and no separate "RAW hazards detected" counter;
+forwarding activity is captured by `FORWARDS` and stalls by `STALLS`.
+
+See [METRICS.md](METRICS.md) for the derived rates and their interpretation.
 
 ---
 
@@ -244,7 +301,7 @@ See [METRICS.md](METRICS.md) for detailed metric definitions.
 - Real-time SDL2 visualization
 - VRAM (320x240) scaled to 640×480 window
 - ~60 FPS target
-- Automatic mode selection if VRAM used
+- Selected for files under `app/` by default, or forced with `runner.py run --gui`
 
 ### Coverage Mode
 **Build target:** `coverage`
@@ -277,9 +334,9 @@ See [Performance Benchmarks](../tests/performance/README.md) for details.
 
 ## Implementation Files
 
-**Core 2 Top-Level:**
-- `src/SoC.v`: Top-level SoC with Video Memory
-- `src/core/Core.v`: Unified Pipeline Core
+**Top-Level:**
+- `src/SoC.v`: Top-level SoC (Core + memories + Video Memory)
+- `src/core/Core.v`: Unified pipeline core
 
 **Execution Modules (src/core/modules/):**
 - `src/core/modules/ALU.v`
@@ -297,5 +354,6 @@ See [Performance Benchmarks](../tests/performance/README.md) for details.
 - `src/core/utils/Pipeline_Reg.v`
 
 **System & Memory:**
-- `src/memory/Main_Memory.v`
-- `src/memory/Video_Mem.v`
+- `src/memory/I_mem.v` — instruction ROM
+- `src/memory/D_mem.v` — data RAM
+- `src/peripherals/Video_Mem.v` — VRAM

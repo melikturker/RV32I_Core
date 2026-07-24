@@ -138,18 +138,12 @@ Baseline metrics are stored in `expected.json` for regression testing.
 
 Run all performance benchmarks:
 ```bash
-python3 runner.py test --performance
+./runner.py test --performance
 ```
 
 Show detailed per-benchmark reports:
 ```bash
-python3 runner.py test --performance --verbose
-```
-
-Save summary to file:
-```bash
-python3 runner.py test --performance --save
-python3 runner.py test --performance --save custom_report.txt
+./runner.py test --performance --verbose
 ```
 
 ---
@@ -160,16 +154,16 @@ python3 runner.py test --performance --save custom_report.txt
 
 Save current performance as baseline:
 ```bash
-python3 runner.py test --performance --save-baseline
+./runner.py test --performance --save-baseline
 ```
 
 This creates/updates `expected.json` with current metrics and tolerance thresholds.
 
 ### Check for Regressions
 
-Compare current run against baseline:
+Compare current run against baseline (exits non-zero on a detected regression):
 ```bash
-python3 runner.py test --performance --check-regression
+./runner.py test --performance --check-regression
 ```
 
 Reports show:
@@ -256,16 +250,18 @@ For detailed metric explanations, see [docs/METRICS.md](../../docs/METRICS.md).
 
 ### Adding a New Benchmark
 
-1. Create `.s` assembly file in `tests/performance/`
-2. Add to benchmark list in `runner.py` (see `RUN_PERFORMANCE` section)
-3. Add to appropriate group in `tools/performance_summary.py` (see `generate_summary` function)
-4. Document in this README (algorithm, characteristics, performance profile)
-5. Run `--save-baseline` to update `expected.json`
+1. Create `.s` assembly file in `tests/performance/` — it is **auto-discovered**
+   (`runner.py` globs `tests/performance/*.s` in sorted order; no list to edit).
+2. Add its name to the appropriate group in `tools/performance_summary.py` (see
+   the `memory_benchmarks` / `algorithm_benchmarks` / `math_benchmarks` lists) so
+   it appears in the summary table.
+3. Document in this README (algorithm, characteristics, performance profile).
+4. Run `./runner.py test --performance --save-baseline` to update `expected.json`.
 
 ### Benchmark Best Practices
 
 - Add descriptive comments in assembly source
-- Use `ebreak` instruction to terminate
+- Terminate with the signature convention: set `x31 = 0xAA` (pass) / `0xFF` (fail) then `ebreak` — the simulator enforces it, so a benchmark that computes a wrong result is reported as FAIL, not just timed
 - Keep benchmark deterministic (no random input)
 - Document input parameters in source file
 - Focus on one performance characteristic per benchmark

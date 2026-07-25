@@ -119,12 +119,13 @@ you edit the program.
 with an odd CSR address — why nothing observable depends on either, and how to
 re-measure the claim from a VCD.
 
-`align_probe.s` checks every row of the
-[alignment table](../docs/ARCHITECTURE.md#alignment-policy) against the hardware,
-**including the UNDEFINED row** (halfword at `address[1:0] == 3`). It is kept out
-of the gate on purpose: promoting it would turn a legitimate future change to
-that policy into a fake regression. It records a measurement; it does not make a
-promise.
+`align_probe.s` covers **only the UNDEFINED row** of the
+[alignment table](../docs/ARCHITECTURE.md#alignment-policy) — a halfword at
+`address[1:0] == 3`. It is kept out of the gate on purpose: promoting it would
+turn a legitimate future change to that policy into a fake regression. It records
+a measurement; it does not make a promise. The *defined* rows of that table are
+all in the gate (`subword_align_policy.s` pins every LW/SW offset combination,
+`subword_load_store.s` the byte and halfword lanes).
 
 ## Only one simulator may run at a time (machine-wide)
 

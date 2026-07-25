@@ -21,24 +21,49 @@ _start:
     li x1, 1024
 
     // ================================================================
-    // 1. Word accesses are silently aligned down
+    // 1a. LW ignores address[1:0] -- all four offsets read the same word
     // ================================================================
-    li  x2, 0xA5A5A5A5
+    li  x2, 0xA1B2C3D4
     sw  x2, 0(x1)
-    lw  x3, 2(x1)               // reads the word at base
+
+    lw  x3, 0(x1)
+    bne x3, x2, fail
+    lw  x3, 1(x1)
+    bne x3, x2, fail
+    lw  x3, 2(x1)
+    bne x3, x2, fail
+    lw  x3, 3(x1)
     bne x3, x2, fail
 
-    li  x4, 0x5A5A5A5A
-    sw  x4, 1(x1)               // writes the word at base
-    lw  x5, 0(x1)
-    bne x5, x4, fail
+    // ================================================================
+    // 1b. SW ignores address[1:0] -- all four offsets write the same word,
+    //     and none of them may disturb the neighbouring word.
+    // ================================================================
+    li  x4, 0x0BADF00D
+    sw  x4, 4(x1)               // guard word: must never move
 
-    // The neighbouring word must not have been dragged along.
-    li  x6, 0x0BADF00D
-    sw  x6, 4(x1)
-    sw  x4, 3(x1)               // still the word at base
-    lw  x7, 4(x1)
-    bne x7, x6, fail
+    li  x5, 0x11111111
+    sw  x5, 0(x1)
+    lw  x3, 0(x1)
+    bne x3, x5, fail
+
+    li  x5, 0x22222222
+    sw  x5, 1(x1)
+    lw  x3, 0(x1)
+    bne x3, x5, fail
+
+    li  x5, 0x33333333
+    sw  x5, 2(x1)
+    lw  x3, 0(x1)
+    bne x3, x5, fail
+
+    li  x5, 0x44444444
+    sw  x5, 3(x1)
+    lw  x3, 0(x1)
+    bne x3, x5, fail
+
+    lw  x3, 4(x1)               // guard word untouched by all four stores
+    bne x3, x4, fail
 
     // ================================================================
     // 2. A halfword at addr[1:0] == 1 lives inside one word: fully supported

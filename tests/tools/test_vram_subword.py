@@ -236,33 +236,73 @@ class VramSubwordStoreTest(unittest.TestCase):
                 )
 
     def test_check_still_discriminates_read_modify_write(self):
-        """Guard the guard: the pixels above must be able to tell a correct
-        read-modify-write from a full-word overwrite. If someone edits the
-        program so every pixel sits on a black background, the main test would
-        keep passing against a broken DPI bridge."""
+        """Guard the guard: the pixels checked above must still be able to tell a
+        correct read-modify-write from a full-word overwrite.
+
+        THE INVARIANT. A broken DPI bridge that overwrote the whole word would
+        write `aligned_data` -- the store data after Store_Unit's lane shift. For
+        `sb x0`, aligned_data is 0 shifted by anything, i.e. exactly 0x00000000,
+        so the pixel would come out BLACK no matter which lane was addressed.
+        Therefore a pixel whose sub-word write is `sb x0` discriminates if and
+        only if its expected value is not black.
+
+        That gives two things to hold, and they are checked from different
+        sources so they cannot drift together:
+          1. EXPECTED[p] != black for the discriminating pixels. EXPECTED is not
+             a guess -- the main test above validates it against the hardware --
+             so this catches the realistic maintenance scenario: someone repaints
+             the background and updates EXPECTED consistently. The main test
+             would go on passing; this does not.
+          2. The program still loads an all-ones background and still clears a
+             lane with `sb x0`. Checked against the INSTRUCTIONS, not the file
+             text: "0xFFFFFFFF" also appears in the header comments, so the
+             original substring search over the whole file passed on the comments
+             alone. Register names are not pinned (`\\w+`), so renumbering
+             registers does not silently defeat it either.
+
+        Check 2 is deliberately CONSERVATIVE and can fire on an edit that did not
+        actually weaken anything -- changing the background from 0xFFFFFFFF to
+        0x00FFFFFF, say, leaves EXPECTED identical (the dumper drops alpha) and
+        leaves discrimination intact, but trips the literal check anyway. Failing
+        safe is the right direction here; adjust the pattern deliberately if you
+        make such a change.
+
+        WHAT THIS CANNOT CATCH, stated plainly rather than implied. These are
+        structural checks: they confirm the ingredients are present, not that
+        they are combined into the specific pixels the main test reads. Someone
+        could keep both ingredients but apply them to different pixels than
+        (0,0) and (3,0); EXPECTED would then change to match the hardware and, if
+        the new values happened to be non-black, both checks here would still
+        pass while the discrimination was weaker than it looks. Closing that
+        would mean interpreting the program's stores in Python -- a parser that
+        can itself mis-read -- for a 14-instruction file. Not worth it; know the
+        limit instead.
+        """
         for pos in RMW_DISCRIMINATING:
             self.assertIn(pos, EXPECTED)
             self.assertNotEqual(
                 EXPECTED[pos], (0x00, 0x00, 0x00),
-                "pixel %s must not be black, or it can no longer distinguish a "
-                "read-modify-write from a full-word overwrite" % (pos,),
+                "pixel %s is expected to be black, so it can no longer tell a "
+                "read-modify-write from a full-word overwrite: a broken bridge "
+                "writing `sb x0`'s lane-shifted data produces exactly black. "
+                "Repaint that pixel over a non-black background." % (pos,),
             )
-        # Check the INSTRUCTIONS, not the file text. "0xFFFFFFFF" also appears in
-        # the program's header comments describing the expected pixels, so a
-        # substring search over the whole file passed on the comments alone and
-        # would have kept passing after the background was repainted black.
+
         with open(PROGRAM) as f:
             code = "\n".join(line.split("//", 1)[0] for line in f)
         self.assertRegex(
-            code, r"\bli\s+x\d+\s*,\s*0xFFFFFFFF\b",
+            code, r"(?m)^\s*li\s+\w+\s*,\s*0xFFFFFFFF\b",
             "tests/debug/vram_subword.s no longer loads an all-ones background "
             "into a register, so its sub-word stores are no longer checked "
             "against a full-word overwrite (comments do not count)",
         )
         self.assertRegex(
-            code, r"\bsb\s+x0\s*,",
-            "tests/debug/vram_subword.s no longer clears a byte lane over that "
-            "background, which is the write the read-modify-write check rests on",
+            code, r"(?m)^\s*sb\s+x0\s*,",
+            "tests/debug/vram_subword.s no longer clears a byte lane with `sb x0` "
+            "over that background. The whole discrimination argument rests on "
+            "that store: with a non-zero source register a full-word overwrite "
+            "would not necessarily produce black, and the check above would no "
+            "longer be sufficient.",
         )
 
 

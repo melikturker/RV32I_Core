@@ -112,11 +112,15 @@ OPT_FLAGS = -O3
 # is not (nothing ends up newer than the binary). Run `make clean` after removing
 # a source file.
 #
-# Deleting a HEADER that some source still included is louder but also needs
-# `make clean`: Verilator's generated sub-make keeps per-object .d files naming
-# the header, so the next build stops with
+# Deleting a HEADER that some source still included behaves the same way, and is
+# just as silent: `find` runs at parse time, so the header simply drops out of
+# SIM_HDRS, nothing is newer than the binary, and make no-ops with exit 0. The
+# suite then passes green against a binary built from a file that no longer
+# exists -- while the source still #includes it and could not compile.
+# The loud symptom arrives only later, when something else forces the recipe to
+# run and Verilator's per-object .d files still name the header:
 #     No rule to make target '.../sim/probe.h', needed by 'sim_vram_dpi.o'
-# until the stale dependency files are removed. Fail-loud, unlike the case above.
+# `make clean` after removing EITHER a source or a header.
 .PHONY: all headless headless_trace gui coverage clean directories
 
 all: headless gui

@@ -72,6 +72,13 @@ Python `unittest` suites for the host-side tooling (not RISC-V programs):
 - `tests/tools/test_assembler.py` - Exercises the assembler: encoding
   correctness, pseudo-instruction expansion, and the strict error paths
   (unknown register/mnemonic, unresolved label, out-of-range immediate).
+- `tests/tools/test_vram_subword.py` - End-to-end check of the sub-word **VRAM**
+  store path (`sb`/`sh` → byte enables → DPI read-modify-write → framebuffer).
+  It builds the headless simulator, runs `tests/debug/vram_subword.s` with
+  `+DUMP_VRAM`, and asserts the dumped pixels. It lives here rather than in
+  `functional/` because VRAM is write-only from the core, so no `x31` signature
+  test can observe it — the PNG is the only observation point. PNG decoding is
+  stdlib-only (no Pillow), so it really runs in CI rather than skipping.
 
 Run them directly:
 ```bash
@@ -86,14 +93,19 @@ These gate every push (via the `tools/hooks/pre-push` hook) and every CI run.
 
 `vram_subword.s` lives here for a structural reason: VRAM is write-only from the
 core, so a signature test cannot read a pixel back. It paints four pixels with
-`SB`/`SH` over a known background and is checked by dumping the framebuffer:
+`SB`/`SH` over a known background. It **is** covered automatically — by
+`tests/tools/test_vram_subword.py`, which runs it under the simulator and
+asserts the dumped pixels — and it can also be inspected by eye:
 
 ```bash
 ./runner.py run tests/debug/vram_subword.s --headless \
     --screenshot logs/screenshots/vram_subword.png
 ```
 
-The expected RGB values are listed in the file's header comment.
+The expected RGB values are listed in the file's header comment. Two of the four
+pixels sit on a white background specifically so that a read-modify-write that
+degraded into a full-word overwrite would show up as black; keep it that way if
+you edit the program.
 
 `load_ebreak_bypass.s` documents the one instruction sequence that reaches
 `Core.v`'s `is_load_MEM` forwarding arm, why nothing observable depends on it,

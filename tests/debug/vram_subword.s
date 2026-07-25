@@ -4,7 +4,16 @@
 // point of view (loads above the split return 0), so a self-checking .s file
 // cannot read a pixel back. Instead this program paints four known pixels using
 // SB/SH on top of a full-word background, and the framebuffer is inspected
-// afterwards from the PNG dump:
+// afterwards from the PNG dump.
+//
+// It IS checked automatically: tests/tools/test_vram_subword.py runs this
+// program under the headless simulator and asserts the pixels below, and that
+// suite gates every push and every CI run. Pixels (0,0) and (3,0) are painted
+// over a WHITE background on purpose -- they are the two that would come out
+// black if the DPI bridge stopped doing a read-modify-write. Do not change
+// their background without reading that test first.
+//
+// To look at it by hand:
 //
 //   ./runner.py run tests/debug/vram_subword.s --headless \
 //       --screenshot logs/screenshots/vram_subword.png

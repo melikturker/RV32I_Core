@@ -238,7 +238,9 @@ units in the MEM stage:
 
 The same lane-shifted data and byte enables feed **both** D-RAM and the VRAM
 path, so sub-word stores work against the framebuffer too (the DPI bridge in
-`sim/sim_vram_dpi.cpp` does the read-modify-write).
+`sim/sim_vram_dpi.cpp` does the read-modify-write). That path is covered by
+`tests/tools/test_vram_subword.py`, which runs the simulator and asserts the
+dumped framebuffer, since the core itself cannot read VRAM back.
 
 `funct3` values that are not legal load/store sizes (`3`, `6`, `7` for loads,
 `3`–`7` for stores) degrade to a word access. This core has no illegal

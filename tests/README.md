@@ -22,6 +22,7 @@ Tests that verify correctness of core functionality:
   - `subword_load_store.s` - Every byte and halfword lane, sign vs zero extension at the `0x80` / `0x8000` boundaries, and proof that `SB`/`SH` leave the neighbouring lanes and the neighbouring word untouched.
   - `subword_forwarding.s` - Sub-word loads consumed through a bypass rather than a register read: load-use interlock, distance-2 dependency, a load feeding an address, and a load feeding a store's data operand. Read its header before trusting it — it pins that the extended value reaches every consumer, but it does **not** distinguish MEM-stage from WB-stage extension, and it says why.
   - `subword_align_policy.s` - Pins the [alignment policy](../docs/ARCHITECTURE.md#alignment-policy): word accesses ignore `address[1:0]`, byte/halfword accesses select the lane with it. The UNDEFINED case (halfword at `address[1:0] == 3`) is deliberately not exercised.
+  - `subword_partition.s` - Sub-word stores at and across the D-RAM/VRAM split, which `mem_map_partition.s` never reaches because it is SW-only. Its header carries an honest caveat: it passes but does **not** raise the mutation score, because the partition is gated independently in both `Core.v` and `D_mem.v`, so a single-gate mutation is unobservable by construction.
 
 - **Hazard Handling**:
   - `hazard_raw_basic.s` - Read-After-Write hazards (ALU forwarding).
@@ -46,8 +47,8 @@ Tests that verify correctness of core functionality:
   - `lib_math_mul.s`, `lib_math_div.s`, `lib_math_mod.s`, `lib_math_pow.s` - High-level math routine verification.
   - `lib_stack_stress.s` - Stack macro and recursive call verification.
 
-**Total: 25 committed functional tests** (`.s` files) plus one runtime-generated
-`random_corner_test` (see above), i.e. **26 test runs** — covering 100% of the
+**Total: 26 committed functional tests** (`.s` files) plus one runtime-generated
+`random_corner_test` (see above), i.e. **27 test runs** — covering 100% of the
 implemented ISA, pipeline hazards, corner cases, and math library logic.
 
 Every functional test signals its result through the **`x31` signature
@@ -72,6 +73,12 @@ Python `unittest` suites for the host-side tooling (not RISC-V programs):
 - `tests/tools/test_assembler.py` - Exercises the assembler: encoding
   correctness, pseudo-instruction expansion, and the strict error paths
   (unknown register/mnemonic, unresolved label, out-of-range immediate).
+- `tests/tools/test_subword_diff.py` - **Differential** test of sub-word memory
+  against an independent little-endian byte-array reference model
+  (`tools/subword_diff_gen.py`), over a pinned seed set. Where the directed
+  `subword_*.s` tests pin the cases someone thought of, this catches a *class*
+  of lane / endianness / extension / neighbour-clobber errors. Whole set runs in
+  well under a second.
 - `tests/tools/test_vram_subword.py` - End-to-end check of the sub-word **VRAM**
   store path (`sb`/`sh` → byte enables → DPI read-modify-write → framebuffer).
   It builds the headless simulator, runs `tests/debug/vram_subword.s` with
@@ -107,9 +114,17 @@ pixels sit on a white background specifically so that a read-modify-write that
 degraded into a full-word overwrite would show up as black; keep it that way if
 you edit the program.
 
-`load_ebreak_bypass.s` documents the one instruction sequence that reaches
-`Core.v`'s `is_load_MEM` forwarding arm, why nothing observable depends on it,
-and how to re-measure the claim from a VCD.
+`load_ebreak_bypass.s` documents which instruction sequences reach `Core.v`'s
+`is_load_MEM` forwarding arm — a load followed by `EBREAK`, or by `csrrw`/`csrrs`
+with an odd CSR address — why nothing observable depends on either, and how to
+re-measure the claim from a VCD.
+
+`align_probe.s` checks every row of the
+[alignment table](../docs/ARCHITECTURE.md#alignment-policy) against the hardware,
+**including the UNDEFINED row** (halfword at `address[1:0] == 3`). It is kept out
+of the gate on purpose: promoting it would turn a legitimate future change to
+that policy into a fake regression. It records a measurement; it does not make a
+promise.
 
 ## Only one simulator may run at a time (machine-wide)
 
@@ -166,7 +181,7 @@ When a test fails, detailed logs are automatically saved to `logs/` directory:
 
 ## Test Organization Strategy
 
-**Functionality Tests (25 directed + 1 random = 26 runs):**
+**Functionality Tests (26 directed + 1 random = 27 runs):**
 - Purpose: Verify correctness and robustness
 - Characteristics: Mix of deterministic and random, fast (~10 seconds total)
 - Coverage: 100% ISA coverage + critical pipeline scenarios + math routines

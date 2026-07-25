@@ -63,6 +63,22 @@ Most users should interact with these via `runner.py`, but they can be used stan
   the simulator like every other functional test.
 - Run manually only when the ISA/decode changes; regenerating is byte-stable.
 
+### subword_diff_gen.py
+**Usage:** `python3 subword_diff_gen.py --seed N [--out PATH]`
+- Generates a self-checking random **differential** test for the sub-word memory
+  operations (`LB/LH/LBU/LHU/SB/SH`, plus `LW/SW`).
+- Every expected value comes from an independent little-endian **byte-array**
+  reference model. The model is structured nothing like the DUT (which is
+  word-wide with lane shifts and byte enables), so a lane, endianness or
+  extension error shows up as a disagreement instead of cancelling out.
+- Only spec-defined accesses are emitted: no halfword at `addr[1:0] == 3` and no
+  misaligned word, so each check is the RISC-V answer rather than a restatement
+  of this core's own [alignment policy](../docs/ARCHITECTURE.md#alignment-policy).
+- Writes to stdout unless `--out` is given. Output is not committed.
+- A **pinned** seed set runs in CI and the pre-push hook via
+  `tests/tools/test_subword_diff.py`. Sweep wider seeds by hand when hunting for
+  new failures, and add any seed that fails to that pinned set.
+
 ---
 
 ## Simulation Screenshots (VRAM → PNG)

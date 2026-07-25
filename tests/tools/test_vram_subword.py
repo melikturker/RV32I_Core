@@ -28,6 +28,14 @@ background on 0 and 3 if you ever edit tests/debug/vram_subword.s.
 PNG decoding is stdlib-only on purpose. Pillow is not installed on the CI
 runner, and gating this test on PIL would mean it silently never ran in the one
 place it matters most.
+
+ONE SIMULATOR AT A TIME. The framebuffer lives in a POSIX shared-memory object
+named by a fixed global constant (SHM_NAME in sim/common/VramDefines.h), so every
+simulator on the machine shares it -- across worktrees and clones too. If another
+run is in flight this test can see a stamped-on framebuffer and report pixel
+mismatches that look exactly like a byte-enable regression. It is a false
+negative, never a false pass, but check for a second simulator before believing
+a failure here. See tests/README.md.
 """
 
 import os
@@ -144,8 +152,14 @@ class VramSubwordStoreTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # A missing committed file is a broken repository, not an unavailable
+        # toolchain. Skipping here would let `git rm tests/debug/vram_subword.s`
+        # delete the whole VRAM gate and still exit green.
         if not os.path.exists(PROGRAM):
-            raise unittest.SkipTest("missing test program: %s" % PROGRAM)
+            raise AssertionError(
+                "missing committed test program: %s -- the VRAM gate cannot run "
+                "without it, and silently skipping would hide its removal" % PROGRAM
+            )
 
         # tests/tools/ runs BEFORE the functional suite in both the pre-push
         # hook and CI, so build/sim_headless may not exist yet. Build it here.
@@ -233,12 +247,22 @@ class VramSubwordStoreTest(unittest.TestCase):
                 "pixel %s must not be black, or it can no longer distinguish a "
                 "read-modify-write from a full-word overwrite" % (pos,),
             )
+        # Check the INSTRUCTIONS, not the file text. "0xFFFFFFFF" also appears in
+        # the program's header comments describing the expected pixels, so a
+        # substring search over the whole file passed on the comments alone and
+        # would have kept passing after the background was repainted black.
         with open(PROGRAM) as f:
-            source = f.read()
-        self.assertIn(
-            "0xFFFFFFFF", source,
-            "tests/debug/vram_subword.s no longer paints a white background, so "
-            "the sub-word stores are no longer checked against an overwrite",
+            code = "\n".join(line.split("//", 1)[0] for line in f)
+        self.assertRegex(
+            code, r"\bli\s+x\d+\s*,\s*0xFFFFFFFF\b",
+            "tests/debug/vram_subword.s no longer loads an all-ones background "
+            "into a register, so its sub-word stores are no longer checked "
+            "against a full-word overwrite (comments do not count)",
+        )
+        self.assertRegex(
+            code, r"\bsb\s+x0\s*,",
+            "tests/debug/vram_subword.s no longer clears a byte lane over that "
+            "background, which is the write the read-modify-write check rests on",
         )
 
 

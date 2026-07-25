@@ -111,6 +111,26 @@ you edit the program.
 `Core.v`'s `is_load_MEM` forwarding arm, why nothing observable depends on it,
 and how to re-measure the claim from a VCD.
 
+## Only one simulator may run at a time (machine-wide)
+
+The framebuffer lives in a POSIX shared-memory object whose name is a fixed
+global constant — `SHM_NAME = "/rv32i_vram_shm"` in `sim/common/VramDefines.h`.
+It is **not** namespaced by directory, user, or process.
+
+So any two simulator processes anywhere on the machine share one framebuffer,
+**including runs started from different git worktrees or different clones**. A
+concurrent run re-creates and re-sizes that object underneath the first one.
+
+Practical rule: never start `./runner.py test`, `./runner.py run`,
+`python3 -m unittest discover -s tests/tools`, or a bare `build/sim_headless`
+while another simulator run is in flight — yours or a teammate's.
+
+The failure mode is a **false negative**: the VRAM check sees a framebuffer that
+another run stamped on and reports pixel mismatches that look exactly like a real
+regression in the byte-enable path. It cannot manufacture a false pass, but it
+can cost an afternoon. If `tests/tools/test_vram_subword.py` fails and the RTL
+looks innocent, check for a second simulator before believing it.
+
 ## Running Tests
 
 Use the `runner.py` CLI to execute tests:

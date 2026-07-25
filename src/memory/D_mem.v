@@ -2,7 +2,9 @@
 
 module D_mem #(
     // ADDR_TOP is the first byte address NOT owned by D-RAM (the VRAM base).
-    // Core.v passes its VRAM_BASE here so the partition has one source of truth.
+    // Core.v passes its VRAM_BASE here so the RTL partition has one source of
+    // truth. That does NOT make the base retunable: the simulator wrappers pin
+    // the value too (see the note in docs/ARCHITECTURE.md, "Memory Map").
     parameter ADDR_TOP = 32'h00008000
 )(
     input             clk,

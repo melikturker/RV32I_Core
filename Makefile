@@ -34,6 +34,14 @@ VERILOG_SRCS = $(SRC_DIR)/SoC.v \
                $(MEM_DIR)/*.v \
                $(PERIPH_DIR)/*.v
 
+# Headers the C++ wrappers include (VramDefines.h, SharedMemory.h,
+# stb_image_write.h). They are prerequisites too. Without them, editing
+# sim/common/*.h left every simulator binary untouched -- verified by changing
+# SHM_NAME and finding the new string absent from the rebuilt binary. That is
+# the same stale-binary class the file targets below exist to close, and it sits
+# directly under the VRAM gate's observation channel.
+SIM_HEADERS = $(wildcard $(SIM_DIR)/common/*.h)
+
 # Default App path updated to new location
 APP ?= src/memory/instructions/instr.txt
 ARGS ?=
@@ -71,9 +79,15 @@ OPT_FLAGS = -O3
 # `directories` is an ORDER-ONLY prerequisite (`| directories`). It is phony, so
 # as a normal prerequisite it would make every target permanently out of date.
 #
-# Known gap: GNU make expands the wildcards in VERILOG_SRCS when it parses this
-# file, so ADDING or EDITING a .v is detected, but DELETING one is not (nothing
-# ends up newer than the binary). Run `make clean` after removing a source file.
+# What counts as a prerequisite: every .v (VERILOG_SRCS), every header the C++
+# wrappers include (SIM_HEADERS), the wrapper sources themselves, and this
+# Makefile. If you add a source category, add it to the three targets below --
+# sim/common/*.h was missed once already, and the symptom is silent: the build
+# reports success and leaves the old binary in place.
+#
+# Known gap: GNU make expands these wildcards when it parses this file, so ADDING
+# or EDITING a source is detected, but DELETING one is not (nothing ends up newer
+# than the binary). Run `make clean` after removing a source file.
 .PHONY: all headless headless_trace gui coverage clean directories
 
 all: headless gui
@@ -96,7 +110,7 @@ $(BUILD_DIR)/sim_vram_dpi.cpp: $(SIM_DIR)/sim_vram_dpi.cpp | directories
 # Output: build/sim_headless
 HEADLESS_EXE = $(BUILD_DIR)/sim_headless
 
-$(HEADLESS_EXE): $(VERILOG_SRCS) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
+$(HEADLESS_EXE): $(VERILOG_SRCS) $(SIM_HEADERS) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
 	@echo "[Makefile] Building Headless Simulation..."
 	@$(VERILATOR) $(V_FLAGS) $(OPT_FLAGS) -Mdir $(OBJ_DIR_HEADLESS) \
 		$(VERILOG_SRCS) $(PWD)/$(BUILD_DIR)/sim_headless.cpp \
@@ -122,7 +136,7 @@ headless: $(HEADLESS_EXE)
 # Output: build/sim_gui
 GUI_EXE = $(BUILD_DIR)/sim_gui
 
-$(GUI_EXE): $(VERILOG_SRCS) $(BUILD_DIR)/sim_soc.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
+$(GUI_EXE): $(VERILOG_SRCS) $(SIM_HEADERS) $(BUILD_DIR)/sim_soc.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
 	@echo "[Makefile] Building GUI Simulation..."
 	@$(VERILATOR) $(V_FLAGS) -Mdir $(OBJ_DIR_GUI) \
 		$(VERILOG_SRCS) $(PWD)/$(BUILD_DIR)/sim_soc.cpp $(PWD)/$(BUILD_DIR)/sim_vram_dpi.cpp \
@@ -137,7 +151,7 @@ gui: $(GUI_EXE)
 # Output: build/sim_cov
 COV_EXE = $(BUILD_DIR)/sim_cov
 
-$(COV_EXE): $(VERILOG_SRCS) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
+$(COV_EXE): $(VERILOG_SRCS) $(SIM_HEADERS) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
 	@echo "[Makefile] Building Coverage Simulation..."
 	@$(VERILATOR) $(V_FLAGS) --coverage $(OPT_FLAGS) -Mdir $(OBJ_DIR_COV) \
 		$(VERILOG_SRCS) $(PWD)/$(BUILD_DIR)/sim_headless.cpp $(PWD)/$(BUILD_DIR)/sim_vram_dpi.cpp \

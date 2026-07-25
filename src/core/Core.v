@@ -324,12 +324,17 @@ module Core(
     // This is defensive rather than load-bearing. No ordinary consumer reaches
     // the `is_load_MEM` arm: Hazard_Controller's load-use interlock puts a
     // bubble in front of a dependent instruction, so it meets the load in WB.
-    // The one sequence that does reach it is a load writing x1 followed
-    // immediately by EBREAK -- the EBREAK arm of the interlock outranks the
-    // load-use arm, and EBREAK's rs2 FIELD is x1 -- and EBREAK discards the
-    // value (we_reg = we_mem = 0). Hence poisoning this arm leaves the whole
-    // suite green. tests/debug/load_ebreak_bypass.s has the full argument and
-    // the VCD recipe. Keeping the extended value here means the bypass is
+    // What does reach it is a SYSTEM instruction directly behind a load, because
+    // the interlock's ebreak arm outranks its load-use arm and so suppresses the
+    // bubble. That covers EBREAK (whose rs2 FIELD is x1) and also csrrw/csrrs
+    // with an odd CSR address, since is_ebreak_ID keys on instr[20] = csr[0] --
+    // and a CSR instruction names a REAL rs1, so fwd_sel_A is reachable too, not
+    // just fwd_sel_B. Measured: `lw x5, 0(x2)` then `csrrs x0, 0x005, x5` drives
+    // both muxes down this arm. Nothing observable depends on it either way:
+    // SYSTEM has we_reg = we_mem = 0 and Branch_Unit's default leaves control
+    // flow alone, so the value is discarded. Hence poisoning this arm leaves the
+    // whole suite green. tests/debug/load_ebreak_bypass.s has the full argument
+    // and the VCD recipe. Keeping the extended value here means the bypass is
     // correct by construction instead of by trusting the interlock.
     assign fwd_data1 = (fwd_sel_A == 2'b00) ? rs1_data_EX :
                        (fwd_sel_A == 2'b01) ? (is_load_MEM ? load_data_MEM : alu_result_MEM) : wb_write_data;

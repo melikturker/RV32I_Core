@@ -99,11 +99,22 @@ looks. **No ordinary consumer reaches the MEM→EX bypass (`fwd_sel == 2'b01`)
 with a load in MEM.**
 `Hazard_Controller`'s load-use interlock inserts a bubble in front of any
 instruction that depends on a load, so the consumer arrives in EX when the load
-is already in WB. Exactly one sequence reaches the `is_load_MEM` arm: a load
-writing `x1` followed immediately by `EBREAK` — the EBREAK arm of the interlock
-outranks the load-use arm, and `EBREAK` (`0x00100073`) carries `x1` in its `rs2`
-*field* despite reading no register. `EBREAK` then discards the value
-(`we_reg = we_mem = 0`), so nothing observable depends on it. Replacing that arm
+is already in WB. What *does* reach the `is_load_MEM` arm is a **SYSTEM
+instruction directly behind a load**: the interlock's ebreak arm outranks its
+load-use arm, so no bubble is inserted. Two shapes qualify, and
+`is_ebreak_ID = (opcode == SYSTEM) && instr[20]` is why:
+
+| Sequence | Which mux | Why |
+|---|---|---|
+| load writing `x1`, then `EBREAK` | `fwd_sel_B` | `EBREAK` = `0x00100073` carries `x1` in its `rs2` *field* despite reading no register |
+| load, then `csrrw`/`csrrs` with an **odd CSR address** reading that register | `fwd_sel_A` **and** `fwd_sel_B` | `instr[20]` is `csr[0]`, so any odd CSR sets the ebreak flag; unlike `EBREAK`, a CSR instruction names a real `rs1` |
+
+Measured: `lw x5, 0(x2)` then `csrrs x0, 0x005, x5` drives both muxes down this
+arm (`fwd_sel_A = fwd_sel_B = 2'b01`, `is_load_MEM = 1`, `rs1_addr_EX = x5`).
+
+Nothing observable depends on it in either shape: SYSTEM gets
+`we_reg = we_mem = 0` from `Control_Unit` and `Branch_Unit`'s default leaves
+control flow untouched, so the forwarded value is discarded. Replacing that arm
 with a constant leaves the entire functional suite green.
 
 So MEM placement is **defence in depth, not a bug fix**: it makes the bypass
@@ -263,8 +274,9 @@ must split it into two byte accesses themselves.
 
 ### Memory Map (hard partition at the VRAM base)
 
-The data address space is partitioned at the VRAM base `0x8000`, with a single
-source of truth (`Core.v`'s `VRAM_BASE`, passed into `D_mem` as `ADDR_TOP`):
+The data address space is partitioned at the VRAM base `0x8000`. Within the RTL
+there is a single source of truth — `Core.v`'s `VRAM_BASE`, passed into `D_mem`
+as `ADDR_TOP`, so the address decode and the array depth cannot drift apart:
 
 | Range | Region | Access |
 |-------|--------|--------|
@@ -279,6 +291,17 @@ source of truth (`Core.v`'s `VRAM_BASE`, passed into `D_mem` as `ADDR_TOP`):
 **Loads** from the VRAM region read back as `0` (VRAM is write-only from the
 core's perspective), keeping the partition clean.
 
+> **`VRAM_BASE` is not a tunable knob.** The single-source-of-truth property is
+> about the RTL only. The value is pinned outside the RTL as well: Verilator
+> names the generated class after the parameter, so changing `VRAM_BASE` renames
+> `VSoC_D_mem` to e.g. `VSoC_D_mem__A10000`, and `sim/sim_headless.cpp:9,14`
+> hard-codes `#include "VSoC_D_mem.h"` — the build then fails outright
+> (`fatal error: VSoC_D_mem.h: No such file or directory`; a partial rebuild
+> instead reports `invalid use of incomplete type`). The DPI bridge in
+> `sim/sim_vram_dpi.cpp` also hard-codes `0x8000` when converting an address to
+> a framebuffer offset. Retuning the map means editing the simulator wrappers
+> too; it is not a one-line parameter change.
+
 **VRAM (Video Memory):**
 - Base address: `0x8000`
 - Resolution: 320×240 pixels
@@ -289,8 +312,20 @@ core's perspective), keeping the partition clean.
   `sim/sim_vram_dpi.cpp` read-modify-writes the pixel word. So `sb` can change
   one colour channel of a pixel without touching the other three.
 - The refresh register (`0x54000`) and the debug print register (`0x60000`) are
-  side-effect triggers rather than storage, so they fire on any store that lands
-  on them regardless of the byte enables.
+  side-effect triggers rather than storage, and they are **word-only**. They
+  ignore the byte enables *and* the access size, and they are matched on the
+  exact address:
+
+  | Store | Effect |
+  |---|---|
+  | `sw` at the register address | fires, full 32-bit value |
+  | `sb` / `sh` at the register address | fires, and still delivers the **full 32-bit** register value, not the byte or halfword — `Store_Unit` only lane-*shifts* the data, and the C++ side never masks it |
+  | any store at address+1..+3 | **silently dropped** — the address does not match, and it is below neither `VRAM_SIZE_BYTES` nor any other case |
+
+  Measured: `sw`, then `sb`, then `sh` of `0x11223344` at `0x60000` each print
+  `287454020` (= `0x11223344`); `sb` at `0x60001`, `0x60002`, `0x60003` print
+  nothing at all. Treat these addresses as word-wide registers; sub-word access
+  to them is not meaningful.
 
 ---
 

@@ -7,6 +7,24 @@ import shutil
 import re
 import builtins
 
+# Do not leave .pyc caches behind, here or in any python we spawn.
+#
+# CPython validates a cached .pyc against the source's (mtime, size) at
+# ONE-SECOND granularity, so an edit that keeps the file the same size and lands
+# in the same second as the cached entry is invisible -- the stale bytecode is
+# used and the run judges code that is no longer on disk. runner.py both imports
+# from tools/ and shells out to `python3 tools/...` many times per invocation, so
+# it is a prolific cache producer and every one of those caches is a future trap
+# for an edit-test loop or a mutation harness.
+#
+# This stops caches being CREATED. It does not rescue a cache that is already
+# stale -- nothing but deleting it does, `python3 -B` included (measured). The
+# pre-push hook purges before it runs the gates; see the note there.
+# Setting the env var alone would only reach CHILD processes: this one already
+# read it at startup into sys.dont_write_bytecode, so that flag is set directly.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+sys.dont_write_bytecode = True
+
 # --- Configuration ---
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD_DIR = os.path.join(PROJECT_ROOT, "build")

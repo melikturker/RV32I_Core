@@ -9,6 +9,7 @@ module Core(
     
     // Video Interface
     output video_we,
+    output [3:0] video_be,      // Byte enables, so sub-word stores reach VRAM too
     output [31:0] video_addr,
     output [31:0] video_data,
 
@@ -419,9 +420,13 @@ module Core(
     );
 
     // assign we_mem_MEM is output
+    // VRAM sees the same lane-shifted data and byte enables as D-RAM, so SB/SH
+    // work against the framebuffer as well; the receiving side does the
+    // read-modify-write (see sim/sim_vram_dpi.cpp).
     assign video_we = we_mem_MEM && (alu_result_MEM >= VRAM_BASE); // Store to VRAM region
+    assign video_be = Store_BE_MEM;
     assign video_addr = alu_result_MEM;
-    assign video_data = rs2_store_data_MEM;
+    assign video_data = store_data_aligned_MEM;
 
 
     // Instruction Memory: a combinational word-addressed ROM. Stalls freeze the

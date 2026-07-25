@@ -3,12 +3,15 @@
 module Video_Mem(
     input clk,
     input we,
+    input [3:0] be,          // Byte enables from the core's Store_Unit
     input [31:0] address,
     input [31:0] data_in
 );
 
     // DPI Imports
-    import "DPI-C" function void dpi_vram_write(input int addr, input int data);
+    // `be` carries the byte enables so the C++ side can read-modify-write the
+    // framebuffer word for SB/SH; a word store simply passes 4'b1111.
+    import "DPI-C" function void dpi_vram_write(input int addr, input int data, input int be);
 
     // No internal storage! Directly bridging to C++
     
@@ -26,7 +29,7 @@ module Video_Mem(
         if (we) begin
             // Whether it is VRAM or REFRESH write, we send it to C++
             // C++ handles address decoding for VRAM vs Refresh logic.
-            dpi_vram_write(address, data_in);
+            dpi_vram_write(address, data_in, {28'b0, be});
             
             // Keep internal flag logic for legacy compatibility if needed
             if (address == REFRESH_ADDR) begin

@@ -142,13 +142,18 @@ Register-register operations: `add`, `sub`, `and`, `or`, `xor`, `sll`, `srl`, `s
 Immediate operations: `addi`, `andi`, `ori`, `xori`, `slli`, `srli`, `srai`, `slti`, `sltiu`
 
 ### Load
-Memory read operations. The sub-word variants (`lh`, `lb`, `lhu`, `lbu`) decode
-but currently execute with **word semantics** (funct3 is ignored in MEM); true
-sub-word behavior is planned.
+Memory read operations: `lw`, plus the sub-word variants `lh`, `lb`, `lhu`,
+`lbu`, which select a byte/halfword lane in the MEM stage and sign- or
+zero-extend it.
 
 ### Store
-Memory write operations. `sh`/`sb` likewise currently behave as word stores;
-true sub-word behavior is planned.
+Memory write operations: `sw`, plus `sh`/`sb`, which write only their own byte
+lanes via the data memory's byte enables.
+
+Sub-word accesses cost exactly the same as word accesses -- one MEM cycle, no
+extra stall -- so they do not change CPI. See the
+[alignment policy](ARCHITECTURE.md#alignment-policy) for how misaligned
+addresses behave.
 
 ### Branch
 Conditional branches: `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`

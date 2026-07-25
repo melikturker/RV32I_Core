@@ -6,6 +6,7 @@
 *   [Pipeline Stages](#pipeline-stages)
 *   [Hazard Management](#hazard-management)
 *   [Memory System](#memory-system)
+*   [Alignment Policy](#alignment-policy)
 
 ---
 
@@ -71,12 +72,24 @@ ALU's first operand is the instruction's own PC, computing `rd = PC + imm`
 **Logic:** Defined in `Core.v`
 
 **Responsibilities:**
-- Data Memory access (word-aligned loads/stores)
+- Data Memory access (word, halfword and byte loads/stores)
+- Sub-word load extension and sub-word store lane alignment
 - Memory-mapped I/O (VRAM writes at `0x8000` via SoC.v)
 
 **Key Components:**
-- `src/memory/D_mem.v`: Data RAM (word-addressed)
+- `src/core/modules/Load_Unit.v`: sub-word load extension (LB/LH/LBU/LHU)
+- `src/core/modules/Store_Unit.v`: sub-word store lane shift + byte enables (SB/SH)
+- `src/memory/D_mem.v`: Data RAM (word-addressed, byte-enabled writes)
 - `src/peripherals/Video_Mem.v`: Dedicated VRAM (write-only from the core)
+
+**Why the sub-word units live in MEM, not WB:** `Load_Unit`'s output is what the
+EX-stage forwarding muxes bypass (`Core.v`, `fwd_data1`/`fwd_data2`), not just
+what the MEM/WB register captures. Extending in WB would mean the MEM→EX bypass
+carried the raw, unextended word. That bypass is currently unreachable for loads
+(the load-use interlock always inserts a bubble first, so a load's consumer meets
+it in WB, not MEM), so this placement is defence in depth rather than a live bug
+fix — but it also keeps `funct3` out of the MEM/WB register entirely, since the
+value stored there is already the final one.
 
 *(Instruction memory `src/memory/I_mem.v` is accessed in the IF stage.)*
 
@@ -188,6 +201,42 @@ Separate instruction and data memory spaces for parallel access.
 - Read/write during execution, **word-addressed** (`address[31:2]`)
 - Depth derived from the VRAM base: `DEPTH_WORDS = ADDR_TOP >> 2` = **8192 words**
   covering exactly `[0x0000, 0x8000)`
+- Writes are **byte-granular**: a 4-bit `be` input enables each byte lane
+  independently, so `SB`/`SH` leave the rest of the word alone. Reads always
+  return the whole word; the core's `Load_Unit` picks the lane out of it.
+
+### Sub-word Loads and Stores
+
+`funct3` is piped from EX into MEM (`funct3_MEM`) and drives two combinational
+units in the MEM stage:
+
+| Unit | Job |
+|------|-----|
+| `Store_Unit.v` | Shifts `rs2` into the lane `address[1:0]` points at and produces the byte enables (`SB` → one lane, `SH` → two, `SW` → all four). |
+| `Load_Unit.v` | Shifts the addressed lane down out of the returned word and sign-extends (`LB`, `LH`) or zero-extends (`LBU`, `LHU`) it. `LW` passes the word through. |
+
+The same lane-shifted data and byte enables feed **both** D-RAM and the VRAM
+path, so sub-word stores work against the framebuffer too (the DPI bridge in
+`sim/sim_vram_dpi.cpp` does the read-modify-write).
+
+`funct3` values that are not legal load/store sizes (`3`, `6`, `7` for loads,
+`3`–`7` for stores) degrade to a word access. This core has no illegal
+instruction trap.
+
+### Alignment policy
+
+This core has **no trap environment**, so a misaligned data access is never
+reported. It is defined away instead:
+
+| Access | `address[1:0]` | Behavior |
+|--------|----------------|----------|
+| `LW` / `SW` | any | Bits `[1:0]` are **ignored**. The access is silently redirected to the word containing the address. |
+| `LB` / `LBU` / `SB` | any | Bits `[1:0]` select the byte lane. Always exact. |
+| `LH` / `LHU` / `SH` | `0`, `1`, `2` | Bits `[1:0]` select the first byte lane. The halfword lies wholly inside one word, so this matches the RISC-V definition — including the misaligned case `[1:0] == 1`. |
+| `LH` / `LHU` / `SH` | `3` | The halfword would straddle two words. **UNDEFINED**: the byte that falls in the next word is dropped (the enable shifts out of `be`, and the load shifts in a zero). No trap, no stall, no second memory cycle. |
+
+Programs that need spec-exact misaligned halfword access at `address[1:0] == 3`
+must split it into two byte accesses themselves.
 
 ### Memory Map (hard partition at the VRAM base)
 
@@ -212,6 +261,13 @@ core's perspective), keeping the partition clean.
 - Resolution: 320×240 pixels
 - Format: 32-bit ARGB (4 bytes per pixel)
 - Interface: SDL2 rendering (scaled 2x to 640×480 window)
+- Sub-word stores are supported: the core sends `video_be` alongside the
+  lane-shifted `video_data`, and `dpi_vram_write(addr, data, be)` in
+  `sim/sim_vram_dpi.cpp` read-modify-writes the pixel word. So `sb` can change
+  one colour channel of a pixel without touching the other three.
+- The refresh register (`0x54000`) and the debug print register (`0x60000`) are
+  side-effect triggers rather than storage, so they fire on any store that lands
+  on them regardless of the byte enables.
 
 ---
 
@@ -344,8 +400,10 @@ See [Performance Benchmarks](../tests/performance/README.md) for details.
 - `src/core/modules/Control_Unit.v`
 - `src/core/modules/Decoder.v`
 - `src/core/modules/Imm_Unit.v`
+- `src/core/modules/Load_Unit.v`
 - `src/core/modules/PC.v`
 - `src/core/modules/RF.v`
+- `src/core/modules/Store_Unit.v`
 
 **Pipeline Utilities (src/core/utils/):**
 - `src/core/utils/Forwarding_Unit.v`

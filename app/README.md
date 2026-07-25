@@ -12,7 +12,7 @@ The processor uses a specific memory map to interact with the display peripheral
 | **Control**| `0x00054000` | - | Refresh Trigger. Writing to this address forces a frame update. |
 | **Debug** | `0x00060000` | - | Debug print register (simulation only): stored values are echoed to the console. |
 
-> **Note:** The applications write to these addresses using `SW` (Store Word) instructions (each pixel is a 32-bit word; sub-word stores are not yet implemented). The C++ Simulation wrapper captures these writes via DPI to render the graphics window.
+> **Note:** The demos below write whole pixels with `SW` (Store Word), since each pixel is a 32-bit word. Sub-word stores work here too: `SB`/`SH` carry byte enables all the way to the DPI bridge, which read-modify-writes the pixel word, so a single `sb` can change one colour channel without disturbing the others. See `tests/debug/vram_subword.s`. The C++ Simulation wrapper captures these writes via DPI to render the graphics window.
 
 ## Available Demos
 

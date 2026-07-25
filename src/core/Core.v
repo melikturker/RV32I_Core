@@ -11,7 +11,7 @@ module Core(
     output video_we,
     output [31:0] video_addr,
     output [31:0] video_data,
-    
+
     output instruction_retired // Optional debug
 );
     // instruction_retired will be driven by valid_WB in the WB stage.
@@ -22,6 +22,7 @@ module Core(
     wire [31:0] instr;
     wire [31:0] ALU_out_MEM;
     wire [31:0] Store_Data_MEM;
+    wire [3:0]  Store_BE_MEM;
     wire we_mem_MEM;
     wire [31:0] D_mem_out;
 
@@ -127,7 +128,12 @@ module Core(
     wire [31:0] PC_4_MEM;
     wire is_ebreak_MEM;
     wire [6:0] opcode_MEM;
-    
+    wire [2:0] funct3_MEM;   // Load/store size+signedness for the MEM-stage sub-word units
+
+    // MEM Stage Signals
+    wire [31:0] load_data_MEM;      // D_mem_out after sub-word extension
+    wire [31:0] store_data_aligned_MEM; // rs2 shifted into its byte lane
+
     // MEM/WB Pipeline Register Outputs
     wire [31:0] alu_result_WB;
     wire [31:0] mem_read_data_WB;
@@ -310,10 +316,13 @@ module Core(
         .sel_B(fwd_sel_B)
     );
     
+    // The MEM->EX bypass hands over load_data_MEM, i.e. the value AFTER
+    // sub-word sign/zero extension. Forwarding the raw D_mem_out here would
+    // hand an unextended word to the consumer of an LB/LH/LBU/LHU.
     assign fwd_data1 = (fwd_sel_A == 2'b00) ? rs1_data_EX :
-                       (fwd_sel_A == 2'b01) ? (is_load_MEM ? D_mem_out : alu_result_MEM) : wb_write_data; 
+                       (fwd_sel_A == 2'b01) ? (is_load_MEM ? load_data_MEM : alu_result_MEM) : wb_write_data;
     assign fwd_data2 = (fwd_sel_B == 2'b00) ? rs2_data_EX :
-                       (fwd_sel_B == 2'b01) ? (is_load_MEM ? D_mem_out : alu_result_MEM) : wb_write_data;
+                       (fwd_sel_B == 2'b01) ? (is_load_MEM ? load_data_MEM : alu_result_MEM) : wb_write_data;
                        
     // AUIPC feeds PC into op1; every other instruction uses the (forwarded) rs1.
     wire [31:0] alu_op1;
@@ -350,8 +359,11 @@ module Core(
         + 2*32   // alu_result, rs2_store_data         (2 x 32-bit)
         + 10     // rd[5], we_reg, we_mem, is_load, wb_sel[2]
         + 1      // is_ebreak
-        + 7      // opcode[7]
+        + 10     // opcode[7], funct3[3]
         + 1;     // valid
+    // funct3 rides along to MEM because the sub-word load/store units live
+    // there; it is NOT needed in WB, since Load_Unit extends the value before
+    // the MEM/WB register captures it.
     Pipeline_Reg #(EXMEM_W) EX_MEM_Reg (
         .clk(clk), .rst(rst),
         .flush(1'b0),
@@ -361,7 +373,7 @@ module Core(
             alu_result_EX, fwd_data2,
             rd_EX, we_reg_EX, we_mem_EX, is_load_EX, wb_sel_EX,
             is_ebreak_EX,
-            opcode_EX,
+            opcode_EX, funct3_EX,
             valid_EX
         }),
         .data_out({
@@ -369,7 +381,7 @@ module Core(
             alu_result_MEM, rs2_store_data_MEM,
             rd_MEM, we_reg_MEM, we_mem_MEM, is_load_MEM, wb_sel_MEM,
             is_ebreak_MEM,
-            opcode_MEM,
+            opcode_MEM, funct3_MEM,
             valid_MEM
         })
     );
@@ -383,12 +395,35 @@ module Core(
     localparam VRAM_BASE = 32'h00008000;
 
     assign ALU_out_MEM = alu_result_MEM;
-    assign Store_Data_MEM = rs2_store_data_MEM;
+
+    // Sub-word store alignment. Both memories are word-wide, so the source
+    // bytes are shifted into the addressed lane once here and the resulting
+    // byte enables travel with the data to whichever target the address picks.
+    Store_Unit StoreUnit (
+        .funct3(funct3_MEM),
+        .addr_lo(alu_result_MEM[1:0]),
+        .store_data(rs2_store_data_MEM),
+        .be(Store_BE_MEM),
+        .aligned_data(store_data_aligned_MEM)
+    );
+
+    assign Store_Data_MEM = store_data_aligned_MEM;
+
+    // Sub-word load extension. This sits in MEM, not WB, because its output is
+    // also what the EX-stage forwarding muxes bypass (see fwd_data1/fwd_data2).
+    Load_Unit LoadUnit (
+        .funct3(funct3_MEM),
+        .addr_lo(alu_result_MEM[1:0]),
+        .mem_data(D_mem_out),
+        .load_data(load_data_MEM)
+    );
+
     // assign we_mem_MEM is output
     assign video_we = we_mem_MEM && (alu_result_MEM >= VRAM_BASE); // Store to VRAM region
     assign video_addr = alu_result_MEM;
     assign video_data = rs2_store_data_MEM;
-    
+
+
     // Instruction Memory: a combinational word-addressed ROM. Stalls freeze the
     // PC and flushes/reset clear the IF/ID register, so no fetch-enable or NOP
     // injection is needed here.
@@ -404,6 +439,7 @@ module Core(
     D_mem #(.ADDR_TOP(VRAM_BASE)) D_mem(
         .address(ALU_out_MEM),
         .data_in(Store_Data_MEM),
+        .be(Store_BE_MEM),
         .data_out(D_mem_out),
         .we(we_mem_MEM && (alu_result_MEM < VRAM_BASE)),
         .clk(clk)
@@ -412,6 +448,8 @@ module Core(
     // 8. MEM/WB Pipeline Register
     // Carries the is_ebreak flag (detected back in ID) to the WB stage, where it
     // gates program_finished so a program halts precisely when an EBREAK retires.
+    // The memory value captured here is load_data_MEM (already extended), which
+    // is why no funct3 is needed past this point.
     // Width = sum of the fields carried in data_in/data_out below.
     localparam MEMWB_W =
           2*32   // PC, PC+4                            (2 x 32-bit)
@@ -427,7 +465,7 @@ module Core(
         .data_in({
             PC_MEM, PC_4_MEM,
             alu_result_MEM,
-            D_mem_out,
+            load_data_MEM,
             rd_MEM, we_reg_MEM, wb_sel_MEM,
             is_ebreak_MEM,
             opcode_MEM,

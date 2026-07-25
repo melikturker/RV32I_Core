@@ -111,6 +111,12 @@ OPT_FLAGS = -O3
 # parses this file, so ADDING or EDITING a source is detected, but DELETING one
 # is not (nothing ends up newer than the binary). Run `make clean` after removing
 # a source file.
+#
+# Deleting a HEADER that some source still included is louder but also needs
+# `make clean`: Verilator's generated sub-make keeps per-object .d files naming
+# the header, so the next build stops with
+#     No rule to make target '.../sim/probe.h', needed by 'sim_vram_dpi.o'
+# until the stale dependency files are removed. Fail-loud, unlike the case above.
 .PHONY: all headless headless_trace gui coverage clean directories
 
 all: headless gui

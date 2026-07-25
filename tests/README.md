@@ -20,7 +20,7 @@ Tests that verify correctness of core functionality:
 
 - **Sub-word Memory (`LB/LH/LBU/LHU`, `SB/SH`)**:
   - `subword_load_store.s` - Every byte and halfword lane, sign vs zero extension at the `0x80` / `0x8000` boundaries, and proof that `SB`/`SH` leave the neighbouring lanes and the neighbouring word untouched.
-  - `subword_forwarding.s` - Sub-word loads consumed through the forwarding paths: load-use stall, distance-2 bypass, a load feeding an address, and a load feeding a store's data operand.
+  - `subword_forwarding.s` - Sub-word loads consumed through a bypass rather than a register read: load-use interlock, distance-2 dependency, a load feeding an address, and a load feeding a store's data operand. Read its header before trusting it — it pins that the extended value reaches every consumer, but it does **not** distinguish MEM-stage from WB-stage extension, and it says why.
   - `subword_align_policy.s` - Pins the [alignment policy](../docs/ARCHITECTURE.md#alignment-policy): word accesses ignore `address[1:0]`, byte/halfword accesses select the lane with it. The UNDEFINED case (halfword at `address[1:0] == 3`) is deliberately not exercised.
 
 - **Hazard Handling**:
@@ -94,6 +94,10 @@ core, so a signature test cannot read a pixel back. It paints four pixels with
 ```
 
 The expected RGB values are listed in the file's header comment.
+
+`load_ebreak_bypass.s` documents the one instruction sequence that reaches
+`Core.v`'s `is_load_MEM` forwarding arm, why nothing observable depends on it,
+and how to re-measure the claim from a VCD.
 
 ## Running Tests
 

@@ -320,12 +320,17 @@ module Core(
     // The MEM->EX bypass hands over load_data_MEM, i.e. the value AFTER
     // sub-word sign/zero extension; forwarding the raw D_mem_out would hand an
     // unextended word to the consumer of an LB/LH/LBU/LHU.
-    // Note this is defensive, not load-bearing today: the load-use interlock in
-    // Hazard_Controller always inserts a bubble, so a load's consumer reaches EX
-    // one cycle later than this -- when the load is in WB, not MEM. Poisoning
-    // the `is_load_MEM ?` arm leaves the whole functional suite green. Keeping
-    // the extended value here means the bypass stays correct without depending
-    // on that interlock.
+    //
+    // This is defensive rather than load-bearing. No ordinary consumer reaches
+    // the `is_load_MEM` arm: Hazard_Controller's load-use interlock puts a
+    // bubble in front of a dependent instruction, so it meets the load in WB.
+    // The one sequence that does reach it is a load writing x1 followed
+    // immediately by EBREAK -- the EBREAK arm of the interlock outranks the
+    // load-use arm, and EBREAK's rs2 FIELD is x1 -- and EBREAK discards the
+    // value (we_reg = we_mem = 0). Hence poisoning this arm leaves the whole
+    // suite green. tests/debug/load_ebreak_bypass.s has the full argument and
+    // the VCD recipe. Keeping the extended value here means the bypass is
+    // correct by construction instead of by trusting the interlock.
     assign fwd_data1 = (fwd_sel_A == 2'b00) ? rs1_data_EX :
                        (fwd_sel_A == 2'b01) ? (is_load_MEM ? load_data_MEM : alu_result_MEM) : wb_write_data;
     assign fwd_data2 = (fwd_sel_B == 2'b00) ? rs2_data_EX :

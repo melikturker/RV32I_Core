@@ -10,9 +10,10 @@ module Load_Unit(
     // Sub-word load extension. Purely combinational, and it lives in the MEM
     // stage on purpose: Core.v feeds this output to BOTH the MEM/WB register
     // AND the EX-stage forwarding muxes, so the bypass cannot carry a raw,
-    // unextended word. (See Core.v's fwd_data comment -- that bypass is
-    // unreachable for loads today, so this is defence in depth. It also keeps
-    // funct3 out of the MEM/WB register.)
+    // unextended word. That bypass is not what makes this placement necessary
+    // -- see Core.v's fwd_data comment, no ordinary consumer reaches it -- so
+    // treat this as defence in depth plus the practical benefit that funct3
+    // never has to enter the MEM/WB register.
     //
     // addr_lo selects the lane inside the word the memory returned:
     //   byte     -> shift right by 8*addr_lo, keep 8 bits

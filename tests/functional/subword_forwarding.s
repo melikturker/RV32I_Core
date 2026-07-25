@@ -1,19 +1,40 @@
 // Sub-word Load Forwarding Test
 //
-// A sub-word load's result is sign/zero-extended in the MEM stage, BEFORE the
-// value is handed to the EX-stage bypass muxes. This test exists to prove that:
-// every case below consumes a sub-word load through a forwarding path rather
-// than through a plain register read, so a core that extended the value in WB
-// instead would bypass the raw 32-bit word and produce a wrong result.
+// Every case below consumes a sub-word load through a bypass rather than a
+// plain register-file read, and checks that the value arriving at the consumer
+// is already sign/zero-extended.
 //
-// Paths covered:
-//   A/B/C  load-use hazard (one stall, then MEM->EX bypass) for LB/LBU/LH/LHU
-//   D      distance-2 dependency (WB->EX bypass, no stall)
+// WHAT THIS TEST PINS -- and what it does NOT.
+//
+// It pins that the value latched into the MEM/WB register is already extended,
+// and that both consumers of that value (the WB->EX bypass and the register
+// file) deliver the extended form. Mutation-checked: zero-extending Load_Unit's
+// LB arm makes this test fail.
+//
+// It does NOT distinguish "extend in MEM" from "extend in WB ahead of the
+// bypass mux". Both designs pass every case here. An earlier version of this
+// header claimed otherwise -- that a WB-stage extension would bypass the raw
+// 32-bit word and break case A. That claim is false, and measurably so: the
+// load-use interlock in Hazard_Controller always inserts a bubble in front of a
+// dependent instruction, so a sub-word load's consumer reaches EX when the load
+// is in WB, never while it is in MEM. Cases A/B/C/E/F all travel the WB->EX
+// bypass (fwd_sel == 2'b10, wb_write_data), not the MEM->EX one. Replacing the
+// `is_load_MEM` arm of the MEM->EX mux with a constant leaves this test -- and
+// the whole suite -- green.
+//
+// The MEM->EX load bypass is not dead in the strict sense; see
+// tests/debug/load_ebreak_bypass.s for the one instruction sequence that
+// reaches it and why nothing observable depends on it.
+//
+// Paths actually exercised:
+//   A/B/C  load-use interlock (one bubble), then WB->EX bypass, LB/LBU/LH/LHU
+//   D      distance-2 dependency: no bubble, still the WB->EX bypass
 //   E      a sub-word load feeding an address computation
 //   F      a sub-word load feeding a store's data operand (the rs2 bypass)
 //
 // The backing word 0xDEADBE80 is chosen so the raw word and every extended
-// sub-word value differ in the bits the checks compare.
+// sub-word value differ in the bits the checks compare -- so an unextended
+// value reaching any consumer is caught wherever it came from.
 
 .text
 .globl _start
@@ -24,8 +45,9 @@ _start:
     sw  x2, 0(x1)
 
     // ================================================================
-    // A. LB consumed by the very next instruction (load-use stall,
-    //    then MEM->EX forward). Raw-word forwarding gives 0xDEADBE81.
+    // A. LB consumed by the very next instruction. The interlock inserts
+    //    one bubble, so the addi meets the load in WB and takes the
+    //    WB->EX bypass. An unextended value here would give 0xDEADBE81.
     // ================================================================
     lb   x3, 0(x1)              // 0x80 -> 0xFFFFFF80
     addi x4, x3, 1              // 0xFFFFFF81
@@ -58,7 +80,9 @@ _start:
     bne  x14, x15, fail
 
     // ================================================================
-    // D. Distance-2 dependency: no stall, WB->EX bypass instead
+    // D. Distance-2 dependency. No bubble is needed here, but the load is
+    //    still in WB when the consumer reaches EX, so this is the same
+    //    bypass as A -- reached without the interlock rather than through it.
     // ================================================================
     lb   x16, 3(x1)             // 0xDE -> 0xFFFFFFDE
     nop

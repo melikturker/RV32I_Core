@@ -85,11 +85,32 @@ ALU's first operand is the instruction's own PC, computing `rd = PC + imm`
 **Why the sub-word units live in MEM, not WB:** `Load_Unit`'s output is what the
 EX-stage forwarding muxes bypass (`Core.v`, `fwd_data1`/`fwd_data2`), not just
 what the MEM/WB register captures. Extending in WB would mean the MEM→EX bypass
-carried the raw, unextended word. That bypass is currently unreachable for loads
-(the load-use interlock always inserts a bubble first, so a load's consumer meets
-it in WB, not MEM), so this placement is defence in depth rather than a live bug
-fix — but it also keeps `funct3` out of the MEM/WB register entirely, since the
-value stored there is already the final one.
+carried the raw, unextended word.
+
+> **Naming warning.** Two conventions are in use in this repo. This document and
+> `Core.v` name a bypass after the pipeline register the value is sitting in:
+> *MEM→EX* is `fwd_sel == 2'b01`, *WB→EX* is `fwd_sel == 2'b10`. The hazard tests
+> and `tests/README.md` name it after the stage that *produced* the value, so
+> their "EX→EX" is this document's MEM→EX and their "MEM→EX" is this document's
+> WB→EX. When it matters, cite the selector value.
+
+Be precise about how much that argument is worth, because it is less than it
+looks. **No ordinary consumer reaches the MEM→EX bypass (`fwd_sel == 2'b01`)
+with a load in MEM.**
+`Hazard_Controller`'s load-use interlock inserts a bubble in front of any
+instruction that depends on a load, so the consumer arrives in EX when the load
+is already in WB. Exactly one sequence reaches the `is_load_MEM` arm: a load
+writing `x1` followed immediately by `EBREAK` — the EBREAK arm of the interlock
+outranks the load-use arm, and `EBREAK` (`0x00100073`) carries `x1` in its `rs2`
+*field* despite reading no register. `EBREAK` then discards the value
+(`we_reg = we_mem = 0`), so nothing observable depends on it. Replacing that arm
+with a constant leaves the entire functional suite green.
+
+So MEM placement is **defence in depth, not a bug fix**: it makes the bypass
+correct by construction rather than by trusting the interlock, and it keeps
+`funct3` out of the MEM/WB register, since the value stored there is already
+final. `tests/debug/load_ebreak_bypass.s` carries the full priority-ordering
+argument and a VCD recipe for re-measuring it.
 
 *(Instruction memory `src/memory/I_mem.v` is accessed in the IF stage.)*
 

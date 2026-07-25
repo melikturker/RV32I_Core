@@ -2,11 +2,14 @@
 
 module D_mem #(
     // ADDR_TOP is the first byte address NOT owned by D-RAM (the VRAM base).
-    // Core.v passes its VRAM_BASE here so the partition has one source of truth.
+    // Core.v passes its VRAM_BASE here so the RTL partition has one source of
+    // truth. That does NOT make the base retunable: the simulator wrappers pin
+    // the value too (see the note in docs/ARCHITECTURE.md, "Memory Map").
     parameter ADDR_TOP = 32'h00008000
 )(
     input             clk,
     input             we,
+    input      [3:0]  be,      // Byte enables; one bit per byte lane of data_in
     input      [31:0] address,
     input      [31:0] data_in,
     output reg [31:0] data_out // reg is OK in combinational always @(*)
@@ -27,10 +30,16 @@ module D_mem #(
     //                       regions from aliasing.
     wire is_ram = (address < ADDR_TOP);
 
-    // Write Logic (Synchronous)
+    // Write Logic (Synchronous, byte-granular)
+    // The word index comes from address[31:2] alone; sub-word placement is the
+    // caller's job (Core.v's Store_Unit shifts the source bytes into their lane
+    // and produces `be`). A plain word store simply asserts all four enables.
     always @(posedge clk) begin
         if (we && is_ram) begin
-            Memory[address[31:2]] <= data_in;
+            if (be[0]) Memory[address[31:2]][7:0]   <= data_in[7:0];
+            if (be[1]) Memory[address[31:2]][15:8]  <= data_in[15:8];
+            if (be[2]) Memory[address[31:2]][23:16] <= data_in[23:16];
+            if (be[3]) Memory[address[31:2]][31:24] <= data_in[31:24];
         end
     end
 

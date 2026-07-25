@@ -7,7 +7,7 @@
 
 ## 📖 Overview
 
-**RV32I Core** is a cycle-accurate, 5-stage pipelined RISC-V processor implementation written in Verilog. It implements the **RV32I integer instruction subset** with word-aligned (32-bit) memory access, and is designed for education, simulation, and experimentation. Sub-word memory operations (`LB/LH/LBU/LHU`, `SB/SH`) are planned but not yet implemented.
+**RV32I Core** is a cycle-accurate, 5-stage pipelined RISC-V processor implementation written in Verilog. It implements the **RV32I integer instruction set**, including the sub-word memory operations (`LB/LH/LBU/LHU`, `SB/SH`), and is designed for education, simulation, and experimentation. Misaligned accesses are never trapped -- see the [alignment policy](docs/ARCHITECTURE.md#alignment-policy) for exactly what they do instead.
 
 Key highlights:
 *   **5-Stage Pipeline:** Classic Fetch, Decode, Execute, Memory, Writeback architecture.
@@ -43,7 +43,7 @@ This project serves as a clean reference implementation for understanding proces
     *   **Forwarding Unit**: Resolves Data Hazards (RAW) via ALU-ALU and MEM-ALU paths.
     *   **Hazard Controller**: Resolves Load-Use hazards (Stall) and Control hazards (Flush).
 *   **Performance Monitoring Unit (PMU)**: Hardware counters for IPC, CPI, and pipeline efficiency analysis.
-*   **Memory**: Harvard Architecture (Separate Instruction and Data memory spaces).
+*   **Memory**: Harvard Architecture (Separate Instruction and Data memory spaces), with byte-granular writes so `SB`/`SH` update a single lane of a word.
 
 ### System & Simulation
 *   **Memory-Mapped Output**: Video Memory (VRAM) mapped at `0x8000`.

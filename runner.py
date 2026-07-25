@@ -7,6 +7,24 @@ import shutil
 import re
 import builtins
 
+# Do not leave .pyc caches behind, here or in any python we spawn.
+#
+# CPython validates a cached .pyc against the source's (mtime, size) at
+# ONE-SECOND granularity, so an edit that keeps the file the same size and lands
+# in the same second as the cached entry is invisible -- the stale bytecode is
+# used and the run judges code that is no longer on disk. runner.py both imports
+# from tools/ and shells out to `python3 tools/...` many times per invocation, so
+# it is a prolific cache producer and every one of those caches is a future trap
+# for an edit-test loop or a mutation harness.
+#
+# This stops caches being CREATED. It does not rescue a cache that is already
+# stale -- nothing but deleting it does, `python3 -B` included (measured). The
+# pre-push hook purges before it runs the gates; see the note there.
+# Setting the env var alone would only reach CHILD processes: this one already
+# read it at startup into sys.dont_write_bytecode, so that flag is set directly.
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+sys.dont_write_bytecode = True
+
 # --- Configuration ---
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 BUILD_DIR = os.path.join(PROJECT_ROOT, "build")
@@ -128,6 +146,26 @@ def cmd_build(args):
     run_cmd(f"make {target} -s", silent=False) # Keep make output visible if needed, or silent? User wanted prettier logic.
     # Makefile is mostly silent now due to modifications, only prints custom echos.
 
+def ensure_sim_current(mode):
+    """Bring the simulator for `mode` up to date with the working tree.
+
+    This runs `make` UNCONDITIONALLY, and that is the point. It used to be
+    `if not os.path.exists(sim_bin): build()`, which meant the build was skipped
+    whenever a binary was merely present -- so after editing any .v, `runner.py
+    test` and `runner.py run` silently exercised a simulator compiled from older
+    Verilog and reported a result that said nothing about the working tree. A
+    fresh clone (CI) always built, so the hole was local-only and invisible in CI.
+
+    Cost is not a reason to skip it: the Makefile's simulator targets are real
+    files with the RTL as prerequisites, so an unchanged tree is a no-op that
+    prints nothing.
+    """
+    try:
+        subprocess.check_call(f"make {mode} -s", shell=True, cwd=PROJECT_ROOT)
+    except subprocess.CalledProcessError as e:
+        log_error(f"Simulator build failed for target '{mode}'. Refusing to run a stale binary.")
+        sys.exit(e.returncode)
+
 # --- Helper Functions ---
 def default_gui_heuristic(file_path):
     """Default GUI decision when neither --gui nor --headless is given.
@@ -170,12 +208,9 @@ def cmd_run(args):
         log("Running in GUI mode (app/ file or --gui). Pass --headless to generate a waveform.")
         sys.exit(1)
     
-    # Ensure simulator exists (Auto-build if needed)
+    # Bring the simulator up to date with the current RTL (no-op if unchanged).
     sim_bin = os.path.join(BUILD_DIR, sim_bin_name)
-    if not os.path.exists(sim_bin):
-        log(f"Simulator binary ({sim_bin_name}) not found. Building first...")
-        args.mode = mode_str
-        cmd_build(args)
+    ensure_sim_current(mode_str)
     
     # Prepare Hex File
     hex_path = os.path.join(BUILD_DIR, "app.hex")
@@ -416,12 +451,10 @@ def generate_performance_summary(perf_results, args):
 def cmd_test(args):
     ensure_dirs()
 
-    # Build headless simulator first if needed
+    # Bring the headless simulator up to date with the current RTL before any
+    # test runs, so a PASS/FAIL always describes the working tree.
     sim_bin = os.path.join(BUILD_DIR, "sim_headless")
-    if not os.path.exists(sim_bin):
-        log("Building headless simulator...")
-        build_args = argparse.Namespace(mode="headless")
-        cmd_build(build_args)
+    ensure_sim_current("headless")
 
     print("\n🧪 Running Regression Tests...")
     print("-" * 65)

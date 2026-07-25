@@ -8,7 +8,7 @@ sim_build/
 build/
 *.gtkw
 !tb/templates/*.gtkw
-obj_dir/
+obj_dir*/
 
 # Compiled Binaries
 tests/sim_headless

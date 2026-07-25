@@ -21,6 +21,25 @@ fi
 
 echo "🔒 pre-push: running functional test suite before pushing..."
 
+# Guard against stale Python bytecode deciding the gate.
+#
+# CPython validates a cached .pyc against the source's (mtime, size) at
+# ONE-SECOND granularity. An edit that keeps the file the same size and lands in
+# the same second as the cached entry is invisible: the stale .pyc is used and
+# the gate judges code that is no longer on disk. Edit-test loops and mutation
+# harnesses hit this exactly, and it can fail in either direction -- a false FAIL
+# against correct sources, or, worse for a gate, a false PASS that hides a
+# newly-tightened assertion.
+#
+# Both lines are needed and neither is sufficient alone. Measured:
+#   PYTHONDONTWRITEBYTECODE=1 / python3 -B  only stop WRITING new bytecode.
+#   An already-stale .pyc is still READ and still wins. Verified against a
+#   forced same-mtime, same-size edit: -B returned the OLD value.
+# So: purge first (fixes any staleness that already exists), then run with
+# writing disabled (so this run leaves nothing behind to go stale later).
+find . -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+export PYTHONDONTWRITEBYTECODE=1
+
 echo "🧰 pre-push: running tool unit tests..."
 if ! python3 -m unittest discover -s tests/tools -q; then
     echo ""

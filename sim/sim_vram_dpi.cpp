@@ -48,7 +48,10 @@ extern "C" bool dump_vram_png(const char* path) {
 }
 
 // DPI Export Implementation
-extern "C" void dpi_vram_write(int address, int data) {
+// `be` holds the core's 4 byte enables and `data` is already shifted into the
+// addressed lane, so a sub-word store (SB/SH) is a read-modify-write of the
+// framebuffer word. A word store arrives with be = 0xF and overwrites it whole.
+extern "C" void dpi_vram_write(int address, int data, int be) {
     // Address is byte address. Convert to word index.
     // Base is 0x8000.
     uint32_t offset = address - 0x8000;
@@ -60,8 +63,17 @@ extern "C" void dpi_vram_write(int address, int data) {
     if (offset < (uint32_t)VRAM_SIZE_BYTES) {
          // Direct Write (Zero Copy!)
          if (g_vram_buffer) {
-             g_vram_buffer[offset >> 2] = data;
+             uint32_t mask = 0;
+             if (be & 0x1) mask |= 0x000000FFu;
+             if (be & 0x2) mask |= 0x0000FF00u;
+             if (be & 0x4) mask |= 0x00FF0000u;
+             if (be & 0x8) mask |= 0xFF000000u;
+
+             uint32_t* px = &g_vram_buffer[offset >> 2];
+             *px = (*px & ~mask) | ((uint32_t)data & mask);
          }
+    // The control registers below are word-wide side-effect triggers rather
+    // than storage, so they ignore `be`: any store that lands on them fires.
     } else if (address == 0x54000) { // REFRESH_REG
          if (g_refresh_flag) {
              *g_refresh_flag = 1;

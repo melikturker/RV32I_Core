@@ -19,6 +19,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # A stale .pyc can decide a gate: CPython validates the cache against the
+      # source's (mtime, size) at one-second granularity, so a same-size edit
+      # landing in the same second is invisible and the old bytecode is used.
+      # CI checks out fresh, so it cannot have a stale cache to begin with --
+      # this is hygiene, and it keeps CI's invocation identical to the pre-push
+      # hook's. The hook additionally PURGES __pycache__, which is the part that
+      # actually fixes existing staleness; this variable only stops new caches
+      # being written. See tools/hooks/pre-push for the measurement.
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

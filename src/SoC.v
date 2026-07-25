@@ -10,6 +10,7 @@ module SoC(
     // Generic Core Interface Signals
     wire [31:0] core_video_addr;
     wire [31:0] core_video_data;
+    wire [3:0]  core_video_be;
     wire core_video_we;
     wire core_program_finished;
     
@@ -25,6 +26,7 @@ module SoC(
         .program_finished(core_program_finished),
         .video_addr(core_video_addr),
         .video_data(core_video_data),
+        .video_be(core_video_be),
         .video_we(core_video_we),
         .instruction_retired(retired_wire) 
     );
@@ -35,6 +37,7 @@ module SoC(
     Video_Mem video_mem_inst (
         .clk(clk),
         .we(core_video_we),
+        .be(core_video_be),
         .address(core_video_addr),
         .data_in(core_video_data)
     );

@@ -318,8 +318,14 @@ module Core(
     );
     
     // The MEM->EX bypass hands over load_data_MEM, i.e. the value AFTER
-    // sub-word sign/zero extension. Forwarding the raw D_mem_out here would
-    // hand an unextended word to the consumer of an LB/LH/LBU/LHU.
+    // sub-word sign/zero extension; forwarding the raw D_mem_out would hand an
+    // unextended word to the consumer of an LB/LH/LBU/LHU.
+    // Note this is defensive, not load-bearing today: the load-use interlock in
+    // Hazard_Controller always inserts a bubble, so a load's consumer reaches EX
+    // one cycle later than this -- when the load is in WB, not MEM. Poisoning
+    // the `is_load_MEM ?` arm leaves the whole functional suite green. Keeping
+    // the extended value here means the bypass stays correct without depending
+    // on that interlock.
     assign fwd_data1 = (fwd_sel_A == 2'b00) ? rs1_data_EX :
                        (fwd_sel_A == 2'b01) ? (is_load_MEM ? load_data_MEM : alu_result_MEM) : wb_write_data;
     assign fwd_data2 = (fwd_sel_B == 2'b00) ? rs2_data_EX :
@@ -427,7 +433,6 @@ module Core(
     assign video_be = Store_BE_MEM;
     assign video_addr = alu_result_MEM;
     assign video_data = store_data_aligned_MEM;
-
 
     // Instruction Memory: a combinational word-addressed ROM. Stalls freeze the
     // PC and flushes/reset clear the IF/ID register, so no fetch-enable or NOP

@@ -36,7 +36,7 @@ VERILOG_SRCS = $(SRC_DIR)/SoC.v \
 
 # EVERY header under sim/, at any depth. These are build prerequisites: without
 # them, editing sim/common/*.h left every simulator binary untouched -- verified
-# by changing SHM_NAME and finding the new string absent from the rebuilt binary.
+# by changing the shm name constant and finding the new string absent from the rebuilt binary.
 # That is the same stale-binary class the file targets below exist to close, and
 # it sits directly under the VRAM gate's observation channel.
 #

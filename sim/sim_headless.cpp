@@ -91,11 +91,17 @@ int main(int argc, char** argv) {
     std::cout << "Starting Headless Simulation... (Waveform: " << (trace_enabled ? "ON" : "OFF") << ")" << std::endl;
 
     // 2. Initialize Shared Memory
-    SharedMemory shm_vram(SHM_NAME, SHM_TOTAL_SIZE);
+    const char* vram_shm_name = shm_name();
+    if (vram_shm_name == nullptr) {
+        std::cerr << "Error: " << SHM_NAME_ENV << " must be '/' followed by 1-254 characters "
+                  << "with no further '/', got '" << std::getenv(SHM_NAME_ENV) << "'" << std::endl;
+        return 1;
+    }
+    SharedMemory shm_vram(vram_shm_name, SHM_TOTAL_SIZE);
     if (!shm_vram.create()) {
         std::cerr << "Failed to create Shared Memory! Running without display output." << std::endl;
     } else {
-        std::cout << "Shared Memory VRAM created." << std::endl;
+        std::cout << "Shared Memory VRAM created (" << vram_shm_name << ")." << std::endl;
     }
 
     uint32_t* vram_buffer = nullptr;

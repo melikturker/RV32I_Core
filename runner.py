@@ -555,7 +555,14 @@ def cmd_test(args):
     perf_results = {}  # NEW: Collect performance results for summary table
     
     sim_bin = os.path.join(BUILD_DIR, "sim_headless")
-    
+
+    # Give this suite its own shared-memory framebuffer. On the default name
+    # every simulator on the machine shares one object, so a concurrent run
+    # (another worktree, a teammate) would wipe our framebuffer mid-test. The
+    # pid keeps parallel suites apart; a caller-provided name is respected.
+    sim_env = dict(os.environ)
+    sim_env.setdefault("RV32I_SHM_NAME", f"/rv32i_vram_shm_{os.getpid()}")
+
     for test_name, hex_path, category in tests:
         try:
             # Build command with test enable flag (enables perf + dumps)
@@ -567,6 +574,7 @@ def cmd_test(args):
                 cmd,
                 shell=True,
                 cwd=PROJECT_ROOT,
+                env=sim_env,
                 capture_output=True,
                 text=True,
                 timeout=TEST_TIMEOUT

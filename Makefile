@@ -66,7 +66,7 @@ SIM_HDRS := $(shell find $(SIM_DIR) -name '*.h')
 # It is written at parse time ($(shell ...)), compared with cmp, and replaced
 # only on a difference, so an unchanged tree keeps the old mtime and stays a
 # no-op. The temp file carries the shell's pid so two concurrent make runs
-# cannot interleave writes. Skipped for `make clean`, which deletes it anyway.
+# cannot interleave writes. Skipped when `clean` is the only goal.
 SRC_MANIFEST := $(BUILD_DIR)/.source_manifest
 SRC_LIST := $(sort $(wildcard $(VERILOG_SRCS)) $(SIM_HDRS) $(wildcard $(SIM_DIR)/*.cpp))
 ifneq ($(MAKECMDGOALS),clean)
@@ -74,6 +74,11 @@ $(shell mkdir -p $(BUILD_DIR) && t=$(SRC_MANIFEST).$$$$ && \
         printf '%s\n' $(SRC_LIST) > $$t && \
         if cmp -s $$t $(SRC_MANIFEST); then rm -f $$t; else mv -f $$t $(SRC_MANIFEST); fi)
 endif
+# Fallback rule for when the parse-time write above could not stick: in
+# `make clean headless`, clean deletes build/ after this file was parsed, and
+# without a rule the manifest could not be recreated.
+$(SRC_MANIFEST): | directories
+	@printf '%s\n' $(SRC_LIST) > $@
 
 # Default App path updated to new location
 APP ?= src/memory/instructions/instr.txt

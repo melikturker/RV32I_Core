@@ -341,6 +341,11 @@ int main(int argc, char** argv) {
 
     top->final();
     
+    // Printed on every path, zero included and before the test-mode returns
+    // below, so a test can tell "none dropped" apart from "report missing".
+    std::cout << "[VRAM] " << dpi_vram_dropped_writes()
+              << " out-of-range store(s) dropped" << std::endl;
+
     // === FINAL EXIT CODE LOGIC ===
     // If test mode is enabled, we require signature_valid == true (which requires signature_found == true)
     if (test_enabled) {
@@ -356,10 +361,6 @@ int main(int argc, char** argv) {
     }
 
     // Default for non-test runs (e.g. demos)
-    // Always printed, zero included, so a test can tell "none dropped" apart
-    // from "report missing".
-    std::cout << "[VRAM] " << dpi_vram_dropped_writes()
-              << " out-of-range store(s) dropped" << std::endl;
     std::cout << "Simulation finished" << std::endl;
     delete top;
     return 0;

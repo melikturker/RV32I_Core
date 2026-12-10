@@ -279,11 +279,11 @@ int main(int argc, char** argv) {
         if (x31_val == 0xAA) {
             signature_found = true;
             signature_valid = true;
-            std::cout << "[TEST] ✅ Register Signature VALID (x31 = 0xAA)" << std::endl;
+            std::cout << "[TEST] Register Signature VALID (x31 = 0xAA)" << std::endl;
         } else if (x31_val == 0xFF) {
             signature_found = true;
             signature_valid = false;
-            std::cout << "[TEST] ❌ Register Signature FAILED (x31 = 0xFF)" << std::endl;
+            std::cout << "[TEST] Register Signature FAILED (x31 = 0xFF)" << std::endl;
         } else {
             // Fallback: Check memory address 0x400 (legacy)
             const uint32_t SIGNATURE_ADDR = 0x400;
@@ -296,10 +296,10 @@ int main(int argc, char** argv) {
                     signature_found = true;
                     if (signature_value == SIGNATURE_MAGIC) {
                         signature_valid = true;
-                        std::cout << "[TEST] ✅ Memory Signature VALID (0x400 = 0xFACECAFE)" << std::endl;
+                        std::cout << "[TEST] Memory Signature VALID (0x400 = 0xFACECAFE)" << std::endl;
                     } else {
                         signature_valid = false;
-                        std::cout << "[TEST] ❌ Memory Signature MISMATCH (0x400)" << std::endl;
+                        std::cout << "[TEST] Memory Signature MISMATCH (0x400)" << std::endl;
                     }
                 }
             }
@@ -307,7 +307,7 @@ int main(int argc, char** argv) {
         
         // STRICT MODE: If test_enabled is on, we MUST find a valid signature
         if (!signature_found) {
-            std::cout << "[TEST] ❌ FAILED: No signature found (Simulation Timeout or Early Exit)" << std::endl;
+            std::cout << "[TEST] FAILED: No signature found (Simulation Timeout or Early Exit)" << std::endl;
             signature_valid = false;
         }
     }
@@ -345,11 +345,11 @@ int main(int argc, char** argv) {
     // If test mode is enabled, we require signature_valid == true (which requires signature_found == true)
     if (test_enabled) {
         if (signature_valid && signature_found) {
-            std::cout << "[SIM] Final Result: ✅ PASSED" << std::endl;
+            std::cout << "[SIM] Final Result: PASSED" << std::endl;
             delete top;
             return 0;
         } else {
-            std::cout << "[SIM] Final Result: ❌ FAILED (Signature mismatch or not found)" << std::endl;
+            std::cout << "[SIM] Final Result: FAILED (Signature mismatch or not found)" << std::endl;
             delete top;
             return 1;
         }

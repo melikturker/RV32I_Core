@@ -99,15 +99,15 @@ def print_metrics_table(metrics, test_name="Performance Test"):
     """Print metrics in organized sections"""
     
     if not metrics:
-        print("\n⚠️  No performance metrics available")
+        print("\nWARNING: No performance metrics available")
         return
     
     print("\n" + "="*70)
-    print(f"📊 PERFORMANCE REPORT: {test_name}")
+    print(f"PERFORMANCE REPORT: {test_name}")
     print("="*70)
     
     # Core Execution Metrics
-    print("\n🔹 CORE EXECUTION METRICS")
+    print("\nCORE EXECUTION METRICS")
     print("-" * 70)
     for key in ['Clock Cycles', 'Instructions Retired', 'CPI (Cycles Per Instruction)', 
                 'IPC (Instructions Per Cycle)']:
@@ -115,35 +115,35 @@ def print_metrics_table(metrics, test_name="Performance Test"):
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Cycle Breakdown
-    print("\n🔹 CYCLE BREAKDOWN")
+    print("\nCYCLE BREAKDOWN")
     print("-" * 70)
     for key in ['Stall Cycles', 'Flush Cycles', 'Useful Cycles']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Control-Flow
-    print("\n🔹 CONTROL-FLOW CHARACTERISTICS")
+    print("\nCONTROL-FLOW CHARACTERISTICS")
     print("-" * 70)
     for key in ['Conditional Branches', 'Unconditional Jumps (JAL/JALR)']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Hazard & Forwarding
-    print("\n🔹 HAZARD & FORWARDING")
+    print("\nHAZARD & FORWARDING")
     print("-" * 70)
     for key in ['Forwards Used']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Rates
-    print("\n🔹 PERFORMANCE RATES")
+    print("\nPERFORMANCE RATES")
     print("-" * 70)
     for key in ['Stall Rate', 'Flush Rate', 'Branch Rate', 'Jump Rate']:
         if key in metrics:
             print(f"  {key:<35} {str(metrics[key]):>30}")
     
     # Instruction Mix (at end)
-    print("\n🔹 INSTRUCTION MIX")
+    print("\nINSTRUCTION MIX")
     print("-" * 70)
     instructions = metrics.get('Instructions Retired', 0)
     if instructions > 0:
@@ -175,14 +175,14 @@ def generate_report(sim_output=None, test_name="Performance Test", log_file=None
     if perf_file and os.path.exists(perf_file):
         raw = parse_from_file(perf_file)
     else:
-        print(f"\n⚠️  No performance data source for {test_name}")
+        print(f"\nWARNING: No performance data source for {test_name}")
         return
     
     # Calculate derived metrics
     metrics = calculate_metrics(raw)
     
     if not metrics:
-        print(f"\n⚠️  No performance metrics found for {test_name}")
+        print(f"\nWARNING: No performance metrics found for {test_name}")
         return
     
     # Print to terminal
@@ -204,7 +204,7 @@ def generate_report(sim_output=None, test_name="Performance Test", log_file=None
             
             f.write(f"{'='*70}\n")
         
-        print(f"📝 Performance log saved: {log_file}\n")
+        print(f"Performance log saved: {log_file}\n")
 
 if __name__ == "__main__":
     # Test with sample data

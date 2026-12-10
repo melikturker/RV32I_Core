@@ -195,7 +195,7 @@ class VCDAnalyzer:
         with open(output_path, 'w') as f:
             f.write('\n'.join(lines))
         
-        print(f"[VCD Analyzer] ✓ Execution trace: {output_path}")
+        print(f"[VCD Analyzer] Execution trace: {output_path}")
     
     def generate_pipeline_trace(self, output_path):
         """
@@ -294,7 +294,7 @@ class VCDAnalyzer:
         with open(output_path, 'w') as f:
             f.write('\n'.join(lines))
         
-        print(f"[VCD Analyzer] ✓ Pipeline trace: {output_path}")
+        print(f"[VCD Analyzer] Pipeline trace: {output_path}")
     
     def generate_events(self, output_path, event_filter=None):
         """
@@ -381,7 +381,7 @@ class VCDAnalyzer:
         with open(output_path, 'w') as f:
             f.write('\n'.join(lines))
         
-        print(f"[VCD Analyzer] ✓ Events trace: {output_path}")
+        print(f"[VCD Analyzer] Events trace: {output_path}")
     
     def generate_final_state(self, output_path):
         """
@@ -436,7 +436,7 @@ class VCDAnalyzer:
                 
                 lines.append(f"{reg_name_l:<6} {hex_l:<12} {dec_l:<12} | {reg_name_r:<6} {hex_r:<12} {dec_r:<12}")
         else:
-            lines.append("⚠ Register file signals not found in VCD")
+            lines.append("WARNING: Register file signals not found in VCD")
             lines.append("  Add rf[0]-rf[31] to VCD dump configuration for register state")
         
         lines.append("")
@@ -446,7 +446,7 @@ class VCDAnalyzer:
         lines.append("MEMORY STATE (Final Signals)")
         lines.append("=" * 100)
         lines.append("")
-        lines.append("⚠ Full memory array dump not available in VCD")
+        lines.append("WARNING: Full memory array dump not available in VCD")
         lines.append("  Note: Memory array internals (data[0]-data[N]) are not dumped to VCD by default")
         lines.append("  Only memory interface signals are available:")
         lines.append("")
@@ -473,7 +473,7 @@ class VCDAnalyzer:
         with open(output_path, 'w') as f:
             f.write('\n'.join(lines))
         
-        print(f"[VCD Analyzer] ✓ Final state dump: {output_path}")
+        print(f"[VCD Analyzer] Final state dump: {output_path}")
 
     
     def generate(self, output_type, output_path):
@@ -518,6 +518,6 @@ if __name__ == "__main__":
     analyzer.generate('events', os.path.join(output_dir, 'events.txt'))
     analyzer.generate('state', os.path.join(output_dir, 'final_state.txt'))
     
-    print("\n✅ All analysis traces generated successfully!")
-    print(f"📁 Output directory: {output_dir}")
+    print("\nAll analysis traces generated successfully!")
+    print(f"Output directory: {output_dir}")
 

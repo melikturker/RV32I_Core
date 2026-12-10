@@ -301,7 +301,7 @@ class ISACoverageGenerator:
         for category, instructions in self.rv32i_instructions.items():
             self.code_lines.append(f"// {category.upper()}:")
             for inst in instructions:
-                status = "✓" if inst in self.covered_instructions else "✗"
+                status = "[x]" if inst in self.covered_instructions else "[ ]"
                 self.code_lines.append(f"//   {status} {inst}")
         
         self.code_lines.append("// ===========================")
@@ -349,16 +349,16 @@ def main():
     
     # Print stats
     stats = gen.get_coverage_stats()
-    print(f"✅ Generated: {args.output}")
-    print(f"📊 Coverage: {stats['covered']}/{stats['total']} instructions ({stats['percentage']:.1f}%)")
+    print(f"Generated: {args.output}")
+    print(f"Coverage: {stats['covered']}/{stats['total']} instructions ({stats['percentage']:.1f}%)")
     
     if stats['missing']:
-        print(f"⚠️  Missing: {', '.join(sorted(stats['missing']))}")
+        print(f"WARNING: Missing: {', '.join(sorted(stats['missing']))}")
     
     if args.verbose:
         print("\nCovered instructions:")
         for inst in sorted(gen.covered_instructions):
-            print(f"  ✓ {inst}")
+            print(f"  [x] {inst}")
 
 if __name__ == "__main__":
     main()

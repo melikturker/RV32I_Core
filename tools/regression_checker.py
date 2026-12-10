@@ -66,7 +66,7 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
     """
     # Load baseline
     if not os.path.exists(baseline_path):
-        return ([f"{Colors.YELLOW}⚠️  No baseline found at {baseline_path}{Colors.RESET}",
+        return ([f"{Colors.YELLOW}WARNING: No baseline found at {baseline_path}{Colors.RESET}",
                  f"   Run with --save-baseline to create one."], False)
     
     with open(baseline_path, 'r') as f:
@@ -76,7 +76,7 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
     
     # Compare each benchmark
     report = []
-    report.append(f"\n{Colors.BOLD}📊 REGRESSION CHECK REPORT{Colors.RESET}")
+    report.append(f"\n{Colors.BOLD}REGRESSION CHECK REPORT{Colors.RESET}")
     
     # Calculate actual table width based on columns (now with 2 change columns)
     table_width = 18 + 3 + 14 + 3 + 10 + 3 + 10 + 3 + 12 + 3 + 10 + 3 + 15  # sum of column widths + separators
@@ -125,13 +125,13 @@ def check_regression(perf_results, baseline_path="tests/performance/expected.jso
             
             # Classify change
             if within_tolerance:
-                status_str = f"{Colors.RESET}✅ OK{Colors.RESET}"
+                status_str = f"{Colors.RESET}OK{Colors.RESET}"
                 ok_count += 1
             elif (higher_is_better and delta_abs > 0) or (not higher_is_better and delta_abs < 0):
-                status_str = f"{Colors.GREEN}✅ IMPROVED{Colors.RESET}"
+                status_str = f"{Colors.GREEN}IMPROVED{Colors.RESET}"
                 improved_count += 1
             else:
-                status_str = f"{Colors.RED}⚠️  REGRESSED{Colors.RESET}"
+                status_str = f"{Colors.RED}REGRESSED{Colors.RESET}"
                 regressed_count += 1
                 has_regression = True
             

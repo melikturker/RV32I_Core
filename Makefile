@@ -55,6 +55,26 @@ VERILOG_SRCS = $(SRC_DIR)/SoC.v \
 # stop being true. `:=` evaluates once at parse time.
 SIM_HDRS := $(shell find $(SIM_DIR) -name '*.h')
 
+# Source manifest: the sorted list of every input file, rewritten only when the
+# LIST changes. Timestamps catch an added or edited file but never a deleted one
+# (nothing ends up newer than the binary), so without this a removed .v or .h
+# left make no-op'ing with exit 0 against a binary built from files that no
+# longer exist. With the manifest as a prerequisite, a deletion changes the
+# list, the manifest becomes newer than the binary, and the simulator rebuilds
+# -- or fails loudly if a remaining source still includes the deleted header.
+#
+# It is written at parse time ($(shell ...)), compared with cmp, and replaced
+# only on a difference, so an unchanged tree keeps the old mtime and stays a
+# no-op. The temp file carries the shell's pid so two concurrent make runs
+# cannot interleave writes. Skipped for `make clean`, which deletes it anyway.
+SRC_MANIFEST := $(BUILD_DIR)/.source_manifest
+SRC_LIST := $(sort $(wildcard $(VERILOG_SRCS)) $(SIM_HDRS) $(wildcard $(SIM_DIR)/*.cpp))
+ifneq ($(MAKECMDGOALS),clean)
+$(shell mkdir -p $(BUILD_DIR) && t=$(SRC_MANIFEST).$$$$ && \
+        printf '%s\n' $(SRC_LIST) > $$t && \
+        if cmp -s $$t $(SRC_MANIFEST); then rm -f $$t; else mv -f $$t $(SRC_MANIFEST); fi)
+endif
+
 # Default App path updated to new location
 APP ?= src/memory/instructions/instr.txt
 ARGS ?=
@@ -107,20 +127,21 @@ OPT_FLAGS = -O3
 # once already, and the symptom is silent: the build reports success and leaves
 # the old binary in place, so tests keep passing against code that is not there.
 #
-# Known gap: make expands VERILOG_SRCS' wildcards and runs SIM_HDRS' find when it
-# parses this file, so ADDING or EDITING a source is detected, but DELETING one
-# is not (nothing ends up newer than the binary). Run `make clean` after removing
-# a source file.
+#   SRC_MANIFEST  the list of all of the above, so DELETING a source or header
+#                 is detected too (see the comment where it is defined)
 #
-# Deleting a HEADER that some source still included behaves the same way, and is
-# just as silent: `find` runs at parse time, so the header simply drops out of
-# SIM_HDRS, nothing is newer than the binary, and make no-ops with exit 0. The
-# suite then passes green against a binary built from a file that no longer
-# exists -- while the source still #includes it and could not compile.
-# The loud symptom arrives only later, when something else forces the recipe to
-# run and Verilator's per-object .d files still name the header:
-#     No rule to make target '.../sim/probe.h', needed by 'sim_vram_dpi.o'
-# `make clean` after removing EITHER a source or a header.
+# Each recipe ends with `touch $@`. Verilator does not rewrite generated files
+# whose content is unchanged, so a rebuild triggered by, say, a comment-only
+# edit can leave the sub-make with nothing to relink; without the touch the
+# binary would stay older than its prerequisites and rebuild on every run.
+#
+# -MP in -CFLAGS: Verilator's generated makefile compiles with -MMD, so each
+# object has a .d file listing the headers it included. Without -MP, deleting
+# one of those headers left a .d rule naming a file that no longer exists, and
+# every later build failed with "No rule to make target" -- even after the
+# #include was removed -- until `make clean`. -MP adds an empty rule per header,
+# so the build fails only while some source still includes it, and recovers on
+# its own once the source is fixed.
 .PHONY: all headless headless_trace gui coverage clean directories
 
 all: headless gui
@@ -143,15 +164,16 @@ $(BUILD_DIR)/sim_vram_dpi.cpp: $(SIM_DIR)/sim_vram_dpi.cpp | directories
 # Output: build/sim_headless
 HEADLESS_EXE = $(BUILD_DIR)/sim_headless
 
-$(HEADLESS_EXE): $(VERILOG_SRCS) $(SIM_HDRS) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
+$(HEADLESS_EXE): $(VERILOG_SRCS) $(SIM_HDRS) $(SRC_MANIFEST) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
 	@echo "[Makefile] Building Headless Simulation..."
 	@$(VERILATOR) $(V_FLAGS) $(OPT_FLAGS) -Mdir $(OBJ_DIR_HEADLESS) \
 		$(VERILOG_SRCS) $(PWD)/$(BUILD_DIR)/sim_headless.cpp \
 		$(PWD)/$(BUILD_DIR)/sim_vram_dpi.cpp \
 		-LDFLAGS "-pthread -lrt" \
-		-CFLAGS "-I$(PWD)/$(SIM_DIR) $(OPT_FLAGS)" \
+		-CFLAGS "-MP -I$(PWD)/$(SIM_DIR) $(OPT_FLAGS)" \
 		-o ../sim_headless
 	@$(MAKE) -s -C $(OBJ_DIR_HEADLESS) -f VSoC.mk
+	@touch $@
 
 headless: $(HEADLESS_EXE)
 
@@ -169,14 +191,15 @@ headless: $(HEADLESS_EXE)
 # Output: build/sim_gui
 GUI_EXE = $(BUILD_DIR)/sim_gui
 
-$(GUI_EXE): $(VERILOG_SRCS) $(SIM_HDRS) $(BUILD_DIR)/sim_soc.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
+$(GUI_EXE): $(VERILOG_SRCS) $(SIM_HDRS) $(SRC_MANIFEST) $(BUILD_DIR)/sim_soc.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
 	@echo "[Makefile] Building GUI Simulation..."
 	@$(VERILATOR) $(V_FLAGS) -Mdir $(OBJ_DIR_GUI) \
 		$(VERILOG_SRCS) $(PWD)/$(BUILD_DIR)/sim_soc.cpp $(PWD)/$(BUILD_DIR)/sim_vram_dpi.cpp \
 		-LDFLAGS "$(SDL_LDFLAGS)" \
-		-CFLAGS "$(SDL_CFLAGS) -I$(PWD)/$(SIM_DIR)" \
+		-CFLAGS "-MP $(SDL_CFLAGS) -I$(PWD)/$(SIM_DIR)" \
 		-o ../sim_gui
 	@$(MAKE) -s -C $(OBJ_DIR_GUI) -f VSoC.mk
+	@touch $@
 
 gui: $(GUI_EXE)
 
@@ -184,14 +207,15 @@ gui: $(GUI_EXE)
 # Output: build/sim_cov
 COV_EXE = $(BUILD_DIR)/sim_cov
 
-$(COV_EXE): $(VERILOG_SRCS) $(SIM_HDRS) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
+$(COV_EXE): $(VERILOG_SRCS) $(SIM_HDRS) $(SRC_MANIFEST) $(BUILD_DIR)/sim_headless.cpp $(BUILD_DIR)/sim_vram_dpi.cpp Makefile
 	@echo "[Makefile] Building Coverage Simulation..."
 	@$(VERILATOR) $(V_FLAGS) --coverage $(OPT_FLAGS) -Mdir $(OBJ_DIR_COV) \
 		$(VERILOG_SRCS) $(PWD)/$(BUILD_DIR)/sim_headless.cpp $(PWD)/$(BUILD_DIR)/sim_vram_dpi.cpp \
 		-LDFLAGS "-pthread -lrt" \
-		-CFLAGS "-I$(PWD)/$(SIM_DIR) $(OPT_FLAGS)" \
+		-CFLAGS "-MP -I$(PWD)/$(SIM_DIR) $(OPT_FLAGS)" \
 		-o ../sim_cov
 	@$(MAKE) -s -C $(OBJ_DIR_COV) -f VSoC.mk
+	@touch $@
 
 coverage: $(COV_EXE)
 

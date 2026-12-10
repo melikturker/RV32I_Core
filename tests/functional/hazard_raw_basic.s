@@ -6,18 +6,18 @@
 .globl _start
 
 _start:
-    // === Test 1: EX->EX forwarding (1 cycle apart) ===
+    // === Test 1: MEM->EX forwarding, fwd_sel 01 (1 cycle apart) ===
     addi x1, x0, 10      // x1 = 10
-    addi x2, x1, 5       // x2 = x1 + 5 = 15 (needs forwarding from EX)
+    addi x2, x1, 5       // x2 = x1 + 5 = 15 (x1 forwarded from EX/MEM)
     
     // Verify x2 = 15
     addi x3, x0, 15
     bne x2, x3, fail
     
-    // === Test 2: MEM->EX forwarding (2 cycles apart) ===
+    // === Test 2: WB->EX forwarding, fwd_sel 10 (2 cycles apart) ===
     addi x4, x0, 20      // x4 = 20
     addi x5, x0, 3       // x5 = 3 (1 cycle gap)
-    add x6, x4, x5       // x6 = x4 + x5 = 23 (forward from MEM)
+    add x6, x4, x5       // x6 = x4 + x5 = 23 (x4 forwarded from MEM/WB)
     
     // Verify x6 = 23
     addi x7, x0, 23

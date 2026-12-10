@@ -87,12 +87,12 @@ EX-stage forwarding muxes bypass (`Core.v`, `fwd_data1`/`fwd_data2`), not just
 what the MEM/WB register captures. Extending in WB would mean the MEM→EX bypass
 carried the raw, unextended word.
 
-> **Naming warning.** Two conventions are in use in this repo. This document and
-> `Core.v` name a bypass after the pipeline register the value is sitting in:
-> *MEM→EX* is `fwd_sel == 2'b01`, *WB→EX* is `fwd_sel == 2'b10`. The hazard tests
-> and `tests/README.md` name it after the stage that *produced* the value, so
-> their "EX→EX" is this document's MEM→EX and their "MEM→EX" is this document's
-> WB→EX. When it matters, cite the selector value.
+> **Naming convention.** A bypass is named after the stage the value is
+> sitting in when it is forwarded: *MEM→EX* is `fwd_sel == 2'b01` (from the
+> EX/MEM register, one instruction back), *WB→EX* is `fwd_sel == 2'b10` (from
+> the MEM/WB register, two instructions back). `Core.v`, the hazard tests and
+> `tests/README.md` all use this convention. When it matters, cite the selector
+> value as well.
 
 Be precise about how much that argument is worth, because it is less than it
 looks. **No ordinary consumer reaches the MEM→EX bypass (`fwd_sel == 2'b01`)
@@ -151,8 +151,10 @@ argument and a VCD recipe for re-measuring it.
 Forwards data directly from EX/MEM or MEM/WB stages to EX stage inputs, bypassing the register file.
 
 **Forwarding Paths:**
-- EX → EX (ALU result to next instruction)
-- MEM → EX (Load result or passthrough)
+- MEM → EX, `fwd_sel == 2'b01`: from the EX/MEM register, to the next
+  instruction (distance 1)
+- WB → EX, `fwd_sel == 2'b10`: from the MEM/WB register, ALU or load result
+  (distance 2)
 
 **Coverage:** Resolves most RAW hazards without stalling.
 

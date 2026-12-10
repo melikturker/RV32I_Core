@@ -200,8 +200,8 @@ When a test fails, detailed logs are automatically saved to `logs/` directory:
 Each hazard test is designed to stress a specific pipeline scenario:
 
 **RAW (Read-After-Write)**: Tests data forwarding paths
-- EX->EX forwarding (1-cycle dependency)
-- MEM->EX forwarding (2-cycle dependency)  
+- MEM->EX forwarding, `fwd_sel == 2'b01` (1-cycle dependency)
+- WB->EX forwarding, `fwd_sel == 2'b10` (2-cycle dependency)
 - Dependency chains (multi-hop forwarding)
 - Dual-source operand forwarding
 

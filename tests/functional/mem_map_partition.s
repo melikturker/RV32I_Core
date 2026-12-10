@@ -5,6 +5,9 @@
 // A store above the split must reach video only and must NOT shadow-write into
 // D-RAM, and a load from the video region must read back as 0.
 //
+// SCOPE: word accesses (SW/LW) only. Sub-word stores (SB/SH) across the same
+// split are covered by subword_partition.s.
+//
 // NOTE: the video base address is built here with lui/addi rather than a hex
 // literal. This test needs the headless simulator (the GUI simulator does not
 // perform the signature check); runner.py now selects the simulator by

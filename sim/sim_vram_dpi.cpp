@@ -18,6 +18,16 @@
 static uint32_t* g_vram_buffer = nullptr;
 static volatile uint32_t* g_refresh_flag = nullptr;
 
+// Stores into the video region that hit neither a pixel nor a control
+// register. They are dropped, and counted so the drop is observable: a store
+// that escaped the pixel bound would land in shared memory past the pixels
+// (the refresh flag first), which the PNG dump cannot show.
+static uint32_t g_dropped_writes = 0;
+
+extern "C" uint32_t dpi_vram_dropped_writes() {
+    return g_dropped_writes;
+}
+
 // Function to link the global pointer from sim_headless.cpp
 extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh) {
     g_vram_buffer = vram;
@@ -80,5 +90,7 @@ extern "C" void dpi_vram_write(int address, int data, int be) {
          }
     } else if (address == 0x60000) { // DEBUG PRINT REG
          std::cout << "[ASM DEBUG] Val: " << std::dec << data << std::endl;
+    } else {
+         g_dropped_writes++;
     }
 }

@@ -48,6 +48,7 @@ void signal_handler(int signum) {
 extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh);
 // VRAM PNG dump from sim_vram_dpi.cpp
 extern "C" bool dump_vram_png(const char* path);
+extern "C" uint32_t dpi_vram_dropped_writes();
 
 // D-RAM depth in words, read off the Verilated array itself so it follows
 // D_mem.v's DEPTH_WORDS (= ADDR_TOP >> 2) instead of a hand-copied constant.
@@ -355,6 +356,10 @@ int main(int argc, char** argv) {
     }
 
     // Default for non-test runs (e.g. demos)
+    // Always printed, zero included, so a test can tell "none dropped" apart
+    // from "report missing".
+    std::cout << "[VRAM] " << dpi_vram_dropped_writes()
+              << " out-of-range store(s) dropped" << std::endl;
     std::cout << "Simulation finished" << std::endl;
     delete top;
     return 0;

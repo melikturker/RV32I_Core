@@ -48,6 +48,16 @@ void signal_handler(int signum) {
 extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh);
 // VRAM PNG dump from sim_vram_dpi.cpp
 extern "C" bool dump_vram_png(const char* path);
+extern "C" uint32_t dpi_vram_dropped_writes();
+
+// D-RAM depth in words, read off the Verilated array itself so it follows
+// D_mem.v's DEPTH_WORDS (= ADDR_TOP >> 2) instead of a hand-copied constant.
+// This used to be a literal 512 while the RTL array was 8192 words deep.
+template <typename Top>
+static uint32_t dmem_words(const Top& top) {
+    const auto& mem = top->rootp->SoC->core_inst->D_mem->Memory;
+    return sizeof(mem.m_storage) / sizeof(mem.m_storage[0]);
+}
 
 int main(int argc, char** argv) {
     // 1. Argument Parsing
@@ -91,11 +101,17 @@ int main(int argc, char** argv) {
     std::cout << "Starting Headless Simulation... (Waveform: " << (trace_enabled ? "ON" : "OFF") << ")" << std::endl;
 
     // 2. Initialize Shared Memory
-    SharedMemory shm_vram(SHM_NAME, SHM_TOTAL_SIZE);
+    const char* vram_shm_name = shm_name();
+    if (vram_shm_name == nullptr) {
+        std::cerr << "Error: " << SHM_NAME_ENV << " must be '/' followed by 1-254 characters "
+                  << "with no further '/', got '" << std::getenv(SHM_NAME_ENV) << "'" << std::endl;
+        return 1;
+    }
+    SharedMemory shm_vram(vram_shm_name, SHM_TOTAL_SIZE);
     if (!shm_vram.create()) {
         std::cerr << "Failed to create Shared Memory! Running without display output." << std::endl;
     } else {
-        std::cout << "Shared Memory VRAM created." << std::endl;
+        std::cout << "Shared Memory VRAM created (" << vram_shm_name << ")." << std::endl;
     }
 
     uint32_t* vram_buffer = nullptr;
@@ -263,27 +279,27 @@ int main(int argc, char** argv) {
         if (x31_val == 0xAA) {
             signature_found = true;
             signature_valid = true;
-            std::cout << "[TEST] ✅ Register Signature VALID (x31 = 0xAA)" << std::endl;
+            std::cout << "[TEST] Register Signature VALID (x31 = 0xAA)" << std::endl;
         } else if (x31_val == 0xFF) {
             signature_found = true;
             signature_valid = false;
-            std::cout << "[TEST] ❌ Register Signature FAILED (x31 = 0xFF)" << std::endl;
+            std::cout << "[TEST] Register Signature FAILED (x31 = 0xFF)" << std::endl;
         } else {
             // Fallback: Check memory address 0x400 (legacy)
             const uint32_t SIGNATURE_ADDR = 0x400;
             const uint32_t SIGNATURE_MAGIC = 0xFACECAFE;
             uint32_t word_addr = SIGNATURE_ADDR >> 2;
             
-            if (word_addr < 512) {
+            if (word_addr < dmem_words(top)) {
                 uint32_t signature_value = top->rootp->SoC->core_inst->D_mem->Memory[word_addr];
                 if (signature_value != 0) {
                     signature_found = true;
                     if (signature_value == SIGNATURE_MAGIC) {
                         signature_valid = true;
-                        std::cout << "[TEST] ✅ Memory Signature VALID (0x400 = 0xFACECAFE)" << std::endl;
+                        std::cout << "[TEST] Memory Signature VALID (0x400 = 0xFACECAFE)" << std::endl;
                     } else {
                         signature_valid = false;
-                        std::cout << "[TEST] ❌ Memory Signature MISMATCH (0x400)" << std::endl;
+                        std::cout << "[TEST] Memory Signature MISMATCH (0x400)" << std::endl;
                     }
                 }
             }
@@ -291,7 +307,7 @@ int main(int argc, char** argv) {
         
         // STRICT MODE: If test_enabled is on, we MUST find a valid signature
         if (!signature_found) {
-            std::cout << "[TEST] ❌ FAILED: No signature found (Simulation Timeout or Early Exit)" << std::endl;
+            std::cout << "[TEST] FAILED: No signature found (Simulation Timeout or Early Exit)" << std::endl;
             signature_valid = false;
         }
     }
@@ -300,9 +316,11 @@ int main(int argc, char** argv) {
         // ... (Register dump logic - kept same)
         std::ofstream dmem_file("dmem_dump.txt");
          if (dmem_file.is_open()) {
+             // Only the first 2 KiB of D-RAM is dumped; that is a size choice
+             // for a human-readable file, not the memory's depth.
              for (int addr = 0; addr < 2048; addr += 4) {
                   uint32_t word_addr = addr >> 2;
-                  if (word_addr >= 512) break; 
+                  if (word_addr >= dmem_words(top)) break;
                   uint32_t val = top->rootp->SoC->core_inst->D_mem->Memory[word_addr];
                   dmem_file << "M[" << std::dec << addr << "]: " << std::hex << std::setw(8) << std::setfill('0') << val << std::endl;
              }
@@ -323,15 +341,20 @@ int main(int argc, char** argv) {
 
     top->final();
     
+    // Printed on every path, zero included and before the test-mode returns
+    // below, so a test can tell "none dropped" apart from "report missing".
+    std::cout << "[VRAM] " << dpi_vram_dropped_writes()
+              << " out-of-range store(s) dropped" << std::endl;
+
     // === FINAL EXIT CODE LOGIC ===
     // If test mode is enabled, we require signature_valid == true (which requires signature_found == true)
     if (test_enabled) {
         if (signature_valid && signature_found) {
-            std::cout << "[SIM] Final Result: ✅ PASSED" << std::endl;
+            std::cout << "[SIM] Final Result: PASSED" << std::endl;
             delete top;
             return 0;
         } else {
-            std::cout << "[SIM] Final Result: ❌ FAILED (Signature mismatch or not found)" << std::endl;
+            std::cout << "[SIM] Final Result: FAILED (Signature mismatch or not found)" << std::endl;
             delete top;
             return 1;
         }

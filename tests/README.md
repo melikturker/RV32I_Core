@@ -127,25 +127,27 @@ a measurement; it does not make a promise. The *defined* rows of that table are
 all in the gate (`subword_align_policy.s` pins every LW/SW offset combination,
 `subword_load_store.s` the byte and halfword lanes).
 
-## Only one simulator may run at a time (machine-wide)
+## Concurrent simulators and the shared framebuffer
 
-The framebuffer lives in a POSIX shared-memory object whose name is a fixed
-global constant — `SHM_NAME = "/rv32i_vram_shm"` in `sim/common/VramDefines.h`.
-It is **not** namespaced by directory, user, or process.
+The framebuffer lives in a POSIX shared-memory object. It is **not** namespaced
+by directory, user, or process: on the default name (`SHM_NAME_DEFAULT =
+"/rv32i_vram_shm"` in `sim/common/VramDefines.h`) every simulator on the machine
+shares one object, **including runs from different git worktrees or clones**, and
+each new run zeroes it underneath the others.
 
-So any two simulator processes anywhere on the machine share one framebuffer,
-**including runs started from different git worktrees or different clones**. A
-concurrent run re-creates and re-sizes that object underneath the first one.
+Set `RV32I_SHM_NAME` to give a run its own object. It must be `/` followed by
+1-254 characters with no further `/`; a malformed value is an error, never a
+silent fallback to the default. The automated paths already do this:
 
-Practical rule: never start `./runner.py test`, `./runner.py run`,
-`python3 -m unittest discover -s tests/tools`, or a bare `build/sim_headless`
-while another simulator run is in flight — yours or a teammate's.
+- `./runner.py test` uses `/rv32i_vram_shm_<pid>` (unless you set the variable);
+- `tests/tools/test_vram_subword.py` uses `/rv32i_vram_shm_test_<pid>`;
+- `tests/tools/test_shm_name.py` pins that the simulator honours the variable.
 
-The failure mode is a **false negative**: the VRAM check sees a framebuffer that
-another run stamped on and reports pixel mismatches that look exactly like a real
-regression in the byte-enable path. It cannot manufacture a false pass, but it
-can cost an afternoon. If `tests/tools/test_vram_subword.py` fails and the RTL
-looks innocent, check for a second simulator before believing it.
+`./runner.py run` and a bare `build/sim_headless` stay on the default name, so the
+interactive display viewer (`sim/display`, which reads the same variable) finds
+them without configuration. Two of *those* at once still collide; the symptom is
+a VRAM check reporting pixel mismatches that look like a real byte-enable
+regression. It is a false negative, never a false pass.
 
 ## Running Tests
 
@@ -198,8 +200,8 @@ When a test fails, detailed logs are automatically saved to `logs/` directory:
 Each hazard test is designed to stress a specific pipeline scenario:
 
 **RAW (Read-After-Write)**: Tests data forwarding paths
-- EX->EX forwarding (1-cycle dependency)
-- MEM->EX forwarding (2-cycle dependency)  
+- MEM->EX forwarding, `fwd_sel == 2'b01` (1-cycle dependency)
+- WB->EX forwarding, `fwd_sel == 2'b10` (2-cycle dependency)
 - Dependency chains (multi-hop forwarding)
 - Dual-source operand forwarding
 

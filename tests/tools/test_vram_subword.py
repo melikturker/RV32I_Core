@@ -29,13 +29,11 @@ PNG decoding is stdlib-only on purpose. Pillow is not installed on the CI
 runner, and gating this test on PIL would mean it silently never ran in the one
 place it matters most.
 
-ONE SIMULATOR AT A TIME. The framebuffer lives in a POSIX shared-memory object
-named by a fixed global constant (SHM_NAME in sim/common/VramDefines.h), so every
-simulator on the machine shares it -- across worktrees and clones too. If another
-run is in flight this test can see a stamped-on framebuffer and report pixel
-mismatches that look exactly like a byte-enable regression. It is a false
-negative, never a false pass, but check for a second simulator before believing
-a failure here. See tests/README.md.
+ITS OWN FRAMEBUFFER. The framebuffer lives in a POSIX shared-memory object. On
+the default name every simulator on the machine shares it, and a concurrent run
+would stamp on it and fake a byte-enable regression. This test therefore runs
+the simulator with a unique RV32I_SHM_NAME (see sim/common/VramDefines.h and
+tests/tools/test_shm_name.py). See tests/README.md.
 """
 
 import os
@@ -197,6 +195,7 @@ class VramSubwordStoreTest(unittest.TestCase):
             run = subprocess.run(
                 [SIM, "+TESTFILE=" + hex_path, "+DUMP_VRAM=" + png_path],
                 cwd=REPO_ROOT, capture_output=True, text=True, timeout=120,
+                env=dict(os.environ, RV32I_SHM_NAME="/rv32i_vram_shm_test_%d" % os.getpid()),
             )
             output = run.stdout + run.stderr
 

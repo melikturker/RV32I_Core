@@ -49,13 +49,13 @@ def print(*args, **kwargs):  # noqa: A001 - intentional builtin shadow (emit pat
 
 # --- Helper Functions ---
 def log(msg):
-    print(f"🔹 {msg}")
+    print(f"[INFO] {msg}")
 
 def log_success(msg):
-    print(f"✅ {msg}")
+    print(f"[OK] {msg}")
 
 def log_error(msg):
-    print(f"❌ {msg}")
+    print(f"[ERROR] {msg}")
 
 def run_cmd(cmd, cwd=PROJECT_ROOT, silent=False):
     if not silent:
@@ -80,7 +80,7 @@ def ensure_dirs():
 def check_env():
     """Verify essential tools are available."""
     print("\n" + "="*60)
-    print("🔍 SYSTEM REQUIREMENTS CHECK")
+    print("SYSTEM REQUIREMENTS CHECK")
     print("="*60)
     
     # Define dependencies with descriptions
@@ -103,7 +103,7 @@ def check_env():
     
     for tool, description in dependencies:
         available = shutil.which(tool) is not None
-        status = f"{GREEN}✅ Installed{RESET}" if available else f"{RED}❌ Missing{RESET}"
+        status = f"{GREEN}Installed{RESET}" if available else f"{RED}Missing{RESET}"
         print(f"  {tool:<{max_name_len}}  {status}  ({description})")
         
         if not available:
@@ -112,11 +112,11 @@ def check_env():
     print("="*60)
     
     if missing:
-        print(f"\n{RED}❌ Missing dependencies: {', '.join(missing)}{RESET}")
+        print(f"\n{RED}Missing dependencies: {', '.join(missing)}{RESET}")
         print(f"\n{YELLOW}Install missing tools before proceeding.{RESET}\n")
         sys.exit(1)
     else:
-        print(f"\n{GREEN}✅ All dependencies satisfied!{RESET}\n")
+        print(f"\n{GREEN}All dependencies satisfied!{RESET}\n")
 
 # --- Commands ---
 def cmd_check(args):
@@ -415,7 +415,7 @@ def generate_performance_summary(perf_results, args):
     # Save baseline if requested
     if args.save_baseline:
         baseline_path = save_baseline(perf_results)
-        print(f"\n💾 Baseline saved to: {baseline_path}")
+        print(f"\nBaseline saved to: {baseline_path}")
     
     # Check regression if requested
     has_regression = False
@@ -426,13 +426,13 @@ def generate_performance_summary(perf_results, args):
         
         if has_regression:
             # Use direct ANSI codes instead of Colors class
-            print(f"\n\033[91m❌ Performance regression detected!\033[0m")
+            print(f"\n\033[91mPerformance regression detected!\033[0m")
             print(f"   Consider investigating the changes or updating baseline if intentional.")
     
     # Collect verbose content if requested
     verbose_content = None
     if args.verbose:
-        print(f"\n\033[1m📋 DETAILED REPORTS\033[0m\n")
+        print(f"\n\033[1mDETAILED REPORTS\033[0m\n")
         # Note: Detailed reports already shown during test run if --verbose
         verbose_content = "(Detailed reports shown above during test execution)"
     
@@ -440,7 +440,7 @@ def generate_performance_summary(perf_results, args):
     if args.save is not None:
         save_path = None if args.save is True else args.save
         saved_file = save_report(summary_text, save_path, verbose_content)
-        print(f"\n💾 Report saved to: {saved_file}")
+        print(f"\nReport saved to: {saved_file}")
 
     # A detected regression must gate the exit code so CI can rely on
     # --check-regression instead of it being display-only.
@@ -456,7 +456,7 @@ def cmd_test(args):
     sim_bin = os.path.join(BUILD_DIR, "sim_headless")
     ensure_sim_current("headless")
 
-    print("\n🧪 Running Regression Tests...")
+    print("\nRunning Regression Tests...")
     print("-" * 65)
     print(f"{'TEST CASE':<45} | {'RESULT':<10}")
     print("-" * 65)
@@ -555,7 +555,14 @@ def cmd_test(args):
     perf_results = {}  # NEW: Collect performance results for summary table
     
     sim_bin = os.path.join(BUILD_DIR, "sim_headless")
-    
+
+    # Give this suite its own shared-memory framebuffer. On the default name
+    # every simulator on the machine shares one object, so a concurrent run
+    # (another worktree, a teammate) would wipe our framebuffer mid-test. The
+    # pid keeps parallel suites apart; a caller-provided name is respected.
+    sim_env = dict(os.environ)
+    sim_env.setdefault("RV32I_SHM_NAME", f"/rv32i_vram_shm_{os.getpid()}")
+
     for test_name, hex_path, category in tests:
         try:
             # Build command with test enable flag (enables perf + dumps)
@@ -567,6 +574,7 @@ def cmd_test(args):
                 cmd,
                 shell=True,
                 cwd=PROJECT_ROOT,
+                env=sim_env,
                 capture_output=True,
                 text=True,
                 timeout=TEST_TIMEOUT
@@ -578,7 +586,7 @@ def cmd_test(args):
                 # Signature-based pass: the simulator is the arbiter. Exit code 0
                 # means the x31 signature matched (or a legacy test with no
                 # signature ran to completion).
-                print(f"{test_name:<45} | \033[92m✅ PASS (Signature)\033[0m")
+                print(f"{test_name:<45} | \033[92mPASS (Signature)\033[0m")
                 passed_count += 1
 
                 # Collect performance data for summary table (performance category only)
@@ -600,13 +608,13 @@ def cmd_test(args):
                         from performance_report import generate_report
                         
                         # Display compact report
-                        print(f"   📊 Performance Metrics:")
+                        print(f"   Performance Metrics:")
                         try:
                             generate_report(perf_file=perf_log, test_name=test_name.replace('.hex', ''))
                         except Exception as e:
-                            print(f"   ⚠️  Report generation failed: {e}")
+                            print(f"   WARNING: Report generation failed: {e}")
             else:
-                print(f"{test_name:<45} | \033[91m❌ FAIL\033[0m")
+                print(f"{test_name:<45} | \033[91mFAIL\033[0m")
                 failed_count += 1
                 
                 # Store FAIL status for performance tests too
@@ -650,11 +658,11 @@ def cmd_test(args):
                     f.write('\n'.join(last_lines))
                 
                 # Print summary to console
-                print(f"  \033[93m📝 Detailed log saved: {log_file}\033[0m")
+                print(f"  \033[93mDetailed log saved: {log_file}\033[0m")
                 print(f"  Exit code: {result.returncode}\n")
                 
         except subprocess.TimeoutExpired:
-            print(f"{test_name:<45} | \033[93m⏱️  TIMEOUT\033[0m")
+            print(f"{test_name:<45} | \033[93mTIMEOUT\033[0m")
             failed_count += 1
             
             # Log timeout
@@ -673,9 +681,9 @@ def cmd_test(args):
                 f.write(f"  - Deadlock in pipeline\n")
                 f.write(f"  - Test requires more time (increase timeout)\n")
             
-            print(f"  \033[93m📝 Timeout log saved: {log_file}\033[0m\n")
+            print(f"  \033[93mTimeout log saved: {log_file}\033[0m\n")
         except Exception as e:
-            print(f"{test_name:<45} | \033[91m❌ ERR \033[0m")
+            print(f"{test_name:<45} | \033[91mERR \033[0m")
             failed_count += 1
 
     print("-" * 65)
@@ -744,9 +752,9 @@ def cmd_coverage(args):
             print("\033[1mCoverage Summary:\033[0m")
             print(rank_output)
             
-            print(f"✅ \033[92mCoverage Report Generated!\033[0m")
-            print(f"   📂 Annotated Source Code: \033[96m{anno_dir}\033[0m")
-            print(f"   👉 Open '{anno_dir}/VSoC_Core.v' to see line execution counts.")
+            print(f"\033[92mCoverage Report Generated!\033[0m")
+            print(f"   Annotated Source Code: \033[96m{anno_dir}\033[0m")
+            print(f"   Open '{anno_dir}/VSoC_Core.v' to see line execution counts.")
 
         except subprocess.CalledProcessError as e:
             print(f"Error generating report: {e}")

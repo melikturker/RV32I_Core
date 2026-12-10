@@ -145,49 +145,49 @@ test_fail:
 // Coverage: 38/38 instructions (100.0%)
 //
 // ALU_R:
-//   ✓ ADD
-//   ✓ SUB
-//   ✓ SLL
-//   ✓ SLT
-//   ✓ SLTU
-//   ✓ XOR
-//   ✓ SRL
-//   ✓ SRA
-//   ✓ OR
-//   ✓ AND
+//   [x] ADD
+//   [x] SUB
+//   [x] SLL
+//   [x] SLT
+//   [x] SLTU
+//   [x] XOR
+//   [x] SRL
+//   [x] SRA
+//   [x] OR
+//   [x] AND
 // ALU_I:
-//   ✓ ADDI
-//   ✓ SLTI
-//   ✓ SLTIU
-//   ✓ XORI
-//   ✓ ORI
-//   ✓ ANDI
-//   ✓ SLLI
-//   ✓ SRLI
-//   ✓ SRAI
+//   [x] ADDI
+//   [x] SLTI
+//   [x] SLTIU
+//   [x] XORI
+//   [x] ORI
+//   [x] ANDI
+//   [x] SLLI
+//   [x] SRLI
+//   [x] SRAI
 // LOAD:
-//   ✓ LB
-//   ✓ LH
-//   ✓ LW
-//   ✓ LBU
-//   ✓ LHU
+//   [x] LB
+//   [x] LH
+//   [x] LW
+//   [x] LBU
+//   [x] LHU
 // STORE:
-//   ✓ SB
-//   ✓ SH
-//   ✓ SW
+//   [x] SB
+//   [x] SH
+//   [x] SW
 // BRANCH:
-//   ✓ BEQ
-//   ✓ BNE
-//   ✓ BLT
-//   ✓ BGE
-//   ✓ BLTU
-//   ✓ BGEU
+//   [x] BEQ
+//   [x] BNE
+//   [x] BLT
+//   [x] BGE
+//   [x] BLTU
+//   [x] BGEU
 // JUMP:
-//   ✓ JAL
-//   ✓ JALR
+//   [x] JAL
+//   [x] JALR
 // UPPER:
-//   ✓ LUI
-//   ✓ AUIPC
+//   [x] LUI
+//   [x] AUIPC
 // SYSTEM:
-//   ✓ EBREAK
+//   [x] EBREAK
 // ===========================

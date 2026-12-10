@@ -116,7 +116,7 @@ def generate_summary_table(benchmark_results, use_color=True):
     
     def render_group(group_name, benchmark_list):
         group_output = []
-        group_output.append(f"\n{Colors.BOLD}📊 {group_name}{Colors.RESET}")
+        group_output.append(f"\n{Colors.BOLD}{group_name}{Colors.RESET}")
         
         # Calculate actual table width
         table_width = 18 + 3 + 7 + 3 + 8 + 3 + 8 + 3 + 7 + 3 + 7 + 3 + 8 + 3 + 7  # columns + separators

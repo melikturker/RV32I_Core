@@ -212,5 +212,5 @@ if __name__ == "__main__":
     print("RISC-V Disassembler Test:")
     for instr_hex, expected in test_cases:
         result = disassemble(instr_hex)
-        status = "✓" if expected in result else "✗"
+        status = "ok  " if expected in result else "FAIL"
         print(f"{status} 0x{instr_hex:08x} -> {result}")

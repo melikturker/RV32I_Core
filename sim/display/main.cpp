@@ -6,6 +6,13 @@
 #include "../common/SharedMemory.h"
 
 int main(int argc, char* argv[]) {
+    // Resolve the shm name before opening a window, so a bad name fails fast.
+    const char* vram_shm_name = shm_name();
+    if (vram_shm_name == nullptr) {
+        std::cerr << "Error: " << SHM_NAME_ENV << " must be '/' followed by 1-254 characters "
+                  << "with no further '/', got '" << std::getenv(SHM_NAME_ENV) << "'" << std::endl;
+        return 1;
+    }
     // 1. Initialize SDL
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         std::cerr << "SDL could not initialize! SDL_Error: " << SDL_GetError() << std::endl;
@@ -34,8 +41,8 @@ int main(int argc, char* argv[]) {
     SDL_RenderPresent(renderer);
 
     // 2. Connect to Shared Memory
-    SharedMemory shm(SHM_NAME, SHM_TOTAL_SIZE);
-    std::cout << "Waiting for simulator to start..." << std::endl;
+    SharedMemory shm(vram_shm_name, SHM_TOTAL_SIZE);
+    std::cout << "Waiting for simulator to start (" << vram_shm_name << ")..." << std::endl;
 
     // Retry loop until shared memory is available
     while (!shm.open()) {

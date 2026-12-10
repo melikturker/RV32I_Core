@@ -58,11 +58,11 @@ result = subprocess.run(
 )
 
 if result.returncode != 0:
-    print("❌ Assembly failed:")
+    print("Assembly failed:")
     print(result.stderr)
     sys.exit(1)
 
-print("✅ Assembly successful\n")
+print("Assembly successful\n")
 
 # Read hex and disassemble
 print("Instruction | Hex        | Disassembly")
@@ -81,4 +81,4 @@ with open(hex_file, 'r') as f:
         except ValueError:
             continue
 
-print("\n✅ Disassembly test completed!")
+print("\nDisassembly test completed!")

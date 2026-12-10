@@ -49,6 +49,15 @@ extern "C" void setup_dpi_vram(uint32_t* vram, volatile uint32_t* refresh);
 // VRAM PNG dump from sim_vram_dpi.cpp
 extern "C" bool dump_vram_png(const char* path);
 
+// D-RAM depth in words, read off the Verilated array itself so it follows
+// D_mem.v's DEPTH_WORDS (= ADDR_TOP >> 2) instead of a hand-copied constant.
+// This used to be a literal 512 while the RTL array was 8192 words deep.
+template <typename Top>
+static uint32_t dmem_words(const Top& top) {
+    const auto& mem = top->rootp->SoC->core_inst->D_mem->Memory;
+    return sizeof(mem.m_storage) / sizeof(mem.m_storage[0]);
+}
+
 int main(int argc, char** argv) {
     // 1. Argument Parsing
     std::string test_file = "";
@@ -280,7 +289,7 @@ int main(int argc, char** argv) {
             const uint32_t SIGNATURE_MAGIC = 0xFACECAFE;
             uint32_t word_addr = SIGNATURE_ADDR >> 2;
             
-            if (word_addr < 512) {
+            if (word_addr < dmem_words(top)) {
                 uint32_t signature_value = top->rootp->SoC->core_inst->D_mem->Memory[word_addr];
                 if (signature_value != 0) {
                     signature_found = true;
@@ -306,9 +315,11 @@ int main(int argc, char** argv) {
         // ... (Register dump logic - kept same)
         std::ofstream dmem_file("dmem_dump.txt");
          if (dmem_file.is_open()) {
+             // Only the first 2 KiB of D-RAM is dumped; that is a size choice
+             // for a human-readable file, not the memory's depth.
              for (int addr = 0; addr < 2048; addr += 4) {
                   uint32_t word_addr = addr >> 2;
-                  if (word_addr >= 512) break; 
+                  if (word_addr >= dmem_words(top)) break;
                   uint32_t val = top->rootp->SoC->core_inst->D_mem->Memory[word_addr];
                   dmem_file << "M[" << std::dec << addr << "]: " << std::hex << std::setw(8) << std::setfill('0') << val << std::endl;
              }
